@@ -39,9 +39,12 @@ function doPost(e) {
     const payload = JSON.parse(e.postData.contents);
     validarSecretoOpcional(payload._apiSecret || payload.api_secret);
 
-    // 1. Petición del Bot de Python (Contrato 100% intacto)
+    // 1. Peticiones del Bot de Python (Contrato 100% intacto + cruce de desistidos)
     if (payload.accion === "reportar_resultados") {
       return responderJSON(apiReportarResultados(payload.resultados || []));
+    }
+    if (payload.accion === "desistir_por_cruce") {
+      return responderJSON(apiDesistirPorCruce(payload.clientes || []));
     }
 
     // 2. Peticiones de la Web App (Proxy Vercel / RPC)
@@ -241,6 +244,15 @@ function eliminarFilasEnBloquesDescendentes(sheet, listaFilas) {
 
   const unicasOrdenadas = Array.from(new Set(listaFilas.map(Number).filter(n => n > 1)))
     .sort((a, b) => b - a);
+
+  if (unicasOrdenadas.length === 0) return;
+
+  // Evitar error de Google Sheets si la fila 1 está inmovilizada y se borran todas las filas restantes
+  const filasCongeladas = sheet.getFrozenRows() || 1;
+  const maxFilasActual = sheet.getMaxRows();
+  if (maxFilasActual - filasCongeladas - unicasOrdenadas.length < 1) {
+    sheet.insertRowAfter(maxFilasActual);
+  }
 
   let i = 0;
   while (i < unicasOrdenadas.length) {
@@ -556,6 +568,191 @@ function apiReportarResultados(resultados) {
       actualizados: actualizadosReales,
       sincronizados_hubspot: sincronizadosDesdeHubspot,
       bajas_ejecutadas: filasParaBaja.length
+    };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/**
+ * Normaliza un RIF dejando únicamente letra + dígitos en mayúsculas (ej. "J123456789").
+ * Devuelve "" si está vacío o es un texto marcador ("S/R", "N/A", "000000", etc.).
+ */
+function limpiarRifCruce(rifRaw) {
+  const alnum = String(rifRaw || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+  if (!alnum || !/\d{5,}/.test(alnum) || /^[A-Z]?0+$/.test(alnum)) {
+    return "";
+  }
+  return alnum;
+}
+
+/**
+ * Normaliza nombres comerciales / razones sociales eliminando acentos, puntuación
+ * y sufijos/prefijos societarios comunes (C.A., S.A., S.R.L., F.P., R.L., etc.).
+ */
+function normalizarNombreEmpresaCruce(nombreRaw) {
+  let txt = String(nombreRaw || "").trim();
+  if (!txt) return "";
+
+  txt = txt
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toUpperCase()
+    .replace(/['’´`"“”]/g, "")
+    .replace(/[.,;:\-_/\\()[\]{}]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  const patronPrefijo = /^(?:COMPANIA ANONIMA|SOCIEDAD ANONIMA|FIRMA PERSONAL|S R L|SRL|C A|CA|S A|SA|R L|RL|F P|FP)\s+/;
+  const patronSufijo = /\s+(?:COMPANIA ANONIMA|SOCIEDAD ANONIMA|FIRMA PERSONAL|S R L|SRL|C A|CA|S A|SA|R L|RL|F P|FP)$/;
+
+  let previo = "";
+  while (txt && txt !== previo) {
+    previo = txt;
+    txt = txt.replace(patronPrefijo, "").replace(patronSufijo, "").trim();
+  }
+
+  return txt.length >= 2 ? txt : "";
+}
+
+/**
+ * Cruza un listado externo de clientes desistidos contra TODA la base activa en Google Sheets,
+ * marca "CLIENTE DESISTIDO" en Comentarios y Estado HubSpot, y los traslada a Historico_Bajas.
+ */
+function apiDesistirPorCruce(clientesDesistidos) {
+  if (!Array.isArray(clientesDesistidos) || clientesDesistidos.length === 0) {
+    return {
+      status: "success",
+      total_bajas_portal: 0,
+      ids_encontrados: [],
+      mensaje: "0 clientes desistidos movidos a Historico_Bajas"
+    };
+  }
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+
+  try {
+    const sheet = obtenerHojaBD();
+    asegurarColumnas(sheet);
+    const datos = sheet.getDataRange().getValues();
+    const marcaTiempo = obtenerMarcaTemporalActual();
+
+    // Índices en memoria O(N) sobre TODAS las filas activas (sin filtrar por estatus ni HubSpot)
+    const mapaPorRif = new Map();
+    const mapaSinRifPorNombre = new Map();
+    const mapaTodosPorNombre = new Map();
+
+    const agregarAMapaLista = (mapa, clave, obj) => {
+      if (!clave) return;
+      let arr = mapa.get(clave);
+      if (!arr) {
+        arr = [];
+        mapa.set(clave, arr);
+      }
+      arr.push(obj);
+    };
+
+    for (let i = 1; i < datos.length; i++) {
+      const fila = datos[i];
+      const empresa = String(fila[0] || "").trim();
+      const region = String(fila[6] || "").trim();
+      if (esFilaEncabezadoOVacia(empresa, region)) continue;
+
+      const rifNorm = limpiarRifCruce(fila[1]);
+      const empNorm = normalizarNombreEmpresaCruce(empresa);
+
+      const regHoja = {
+        numFila: i + 1,
+        fila: fila,
+        rifNorm: rifNorm,
+        empNorm: empNorm
+      };
+
+      if (rifNorm) {
+        agregarAMapaLista(mapaPorRif, rifNorm, regHoja);
+      } else if (empNorm) {
+        agregarAMapaLista(mapaSinRifPorNombre, empNorm, regHoja);
+      }
+
+      if (empNorm) {
+        agregarAMapaLista(mapaTodosPorNombre, empNorm, regHoja);
+      }
+    }
+
+    const idsEncontrados = [];
+    const idsEncontradosSet = new Set();
+    const filasMarcadasSet = new Set();
+    const filasParaBaja = [];
+    const filasValoresBajas = [];
+
+    clientesDesistidos.forEach(item => {
+      if (!item || typeof item !== "object") return;
+
+      const rifExcel = limpiarRifCruce(item.rif);
+      const nomExcel = normalizarNombreEmpresaCruce(item.nombre);
+      const razonExcel = normalizarNombreEmpresaCruce(item.razon_social);
+
+      const coincidencias = [];
+      const agregarCoincidencias = (lista) => {
+        if (!lista) return;
+        for (let k = 0; k < lista.length; k++) {
+          coincidencias.push(lista[k]);
+        }
+      };
+
+      if (rifExcel) {
+        // Prioridad 1 (Infalible): Coincidencia exacta de RIF normalizado
+        agregarCoincidencias(mapaPorRif.get(rifExcel));
+
+        // Prioridad 2 (Respaldo SOLO contra filas de la hoja que NO tienen RIF cargado;
+        // si una fila tiene un RIF distinto, jamás hace match aunque el nombre se parezca)
+        if (nomExcel) agregarCoincidencias(mapaSinRifPorNombre.get(nomExcel));
+        if (razonExcel && razonExcel !== nomExcel) agregarCoincidencias(mapaSinRifPorNombre.get(razonExcel));
+      } else {
+        // El registro del Excel no trae RIF válido: respaldo por nombre/razón social normalizada
+        if (nomExcel) agregarCoincidencias(mapaTodosPorNombre.get(nomExcel));
+        if (razonExcel && razonExcel !== nomExcel) agregarCoincidencias(mapaTodosPorNombre.get(razonExcel));
+      }
+
+      if (coincidencias.length > 0) {
+        if (item.id_excel !== undefined && item.id_excel !== null && !idsEncontradosSet.has(item.id_excel)) {
+          idsEncontradosSet.add(item.id_excel);
+          idsEncontrados.push(item.id_excel);
+        }
+
+        coincidencias.forEach(reg => {
+          if (!filasMarcadasSet.has(reg.numFila)) {
+            filasMarcadasSet.add(reg.numFila);
+            filasParaBaja.push(reg.numFila);
+
+            // Actualizar Comentarios (Col 10) y Estado HubSpot (Col 11) antes de archivar en Historico_Bajas
+            const filaMod = reg.fila.slice();
+            while (filaMod.length < 15) filaMod.push("");
+            filaMod[9] = "CLIENTE DESISTIDO";
+            filaMod[10] = "CLIENTE DESISTIDO";
+            filaMod[11] = marcaTiempo;
+
+            filasValoresBajas.push(construirFilaBaja(filaMod, marcaTiempo, "Bot Desistidos"));
+          }
+        });
+      }
+    });
+
+    if (filasValoresBajas.length > 0) {
+      const sheetBajas = obtenerHojaBajas();
+      const ultimaBaja = sheetBajas.getLastRow();
+      sheetBajas.getRange(ultimaBaja + 1, 1, filasValoresBajas.length, 16).setValues(filasValoresBajas);
+      eliminarFilasEnBloquesDescendentes(sheet, filasParaBaja);
+      SpreadsheetApp.flush();
+    }
+
+    const totalBajas = filasParaBaja.length;
+    return {
+      status: "success",
+      total_bajas_portal: totalBajas,
+      ids_encontrados: idsEncontrados,
+      mensaje: `${totalBajas} clientes desistidos movidos a Historico_Bajas`
     };
   } finally {
     lock.releaseLock();
