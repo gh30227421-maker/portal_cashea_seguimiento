@@ -14,7 +14,13 @@ function doGet(e) {
       if (params.accion === "obtener_filtros") {
         return responderJSON(apiObtenerFiltros());
       } else if (params.accion === "obtener_lote") {
-        return responderJSON(apiObtenerLote(params.region, params.estatus, params.estado_hubspot));
+        return responderJSON(apiObtenerLote(
+          params.region,
+          params.estatus,
+          params.estado_hubspot,
+          params.modo_lote,
+          params.solo_fdz
+        ));
       } else {
         return responderJSON({ status: "error", mensaje: "Acción GET no reconocida: " + params.accion });
       }
@@ -179,60 +185,165 @@ function construirFilaBaja(filaOrigen, marcaTiempoBaja, actorBaja) {
 }
 
 /**
- * Localiza de forma segura el número de fila (1-indexed) de un cliente verificando RIF y Empresa.
- * Evita sobrescribir clientes equivocados si hubo bajas o depuraciones concurrentes.
+ * Construye un índice en memoria O(N) sobre la cartera activa para reubicar filas en O(1)
+ * cuando las filas se desplazan por bajas/depuraciones concurrentes en el Portal o micro-lotes previos.
  */
-function resolverFilaSegura(datos, numFilaSugerida, rifEsperado, empresaEsperada) {
-  const filaNum = Number(numFilaSugerida);
-  const tieneIdentificador = Boolean(String(rifEsperado || "").trim() || String(empresaEsperada || "").trim());
+function construirIndiceFilasActivas(datos) {
+  const mapaPorRif = new Map();
+  const mapaSinRifPorNombre = new Map();
+  const mapaTodosPorNombre = new Map();
 
-  // Compatibilidad con llamadas legadas del Bot que solo envían { fila }
+  const agregar = (mapa, clave, numFila) => {
+    if (!clave) return;
+    let lista = mapa.get(clave);
+    if (!lista) {
+      lista = [];
+      mapa.set(clave, lista);
+    }
+    if (lista[lista.length - 1] !== numFila) {
+      lista.push(numFila);
+    }
+  };
+
+  for (let i = 1; i < datos.length; i++) {
+    const fila = datos[i];
+    const empresa = String(fila[0] || "").trim();
+    const region = String(fila[6] || "").trim();
+    if (esFilaEncabezadoOVacia(empresa, region)) continue;
+
+    const numFila = i + 1;
+    const rifNorm = limpiarRifCruce(fila[1]);
+    const empExact = normalizarTextoComparacion(empresa);
+    const empCruce = normalizarNombreEmpresaCruce(empresa);
+
+    if (rifNorm) {
+      agregar(mapaPorRif, rifNorm, numFila);
+    } else {
+      agregar(mapaSinRifPorNombre, empExact, numFila);
+      if (empCruce && empCruce !== empExact) agregar(mapaSinRifPorNombre, empCruce, numFila);
+    }
+
+    agregar(mapaTodosPorNombre, empExact, numFila);
+    if (empCruce && empCruce !== empExact) agregar(mapaTodosPorNombre, empCruce, numFila);
+  }
+
+  return {
+    mapaPorRif: mapaPorRif,
+    mapaSinRifPorNombre: mapaSinRifPorNombre,
+    mapaTodosPorNombre: mapaTodosPorNombre
+  };
+}
+
+/**
+ * Localiza de forma segura el número de fila (1-indexed) de un cliente verificando RIF, Empresa y Razón Social.
+ * Si las filas se desplazaron por depuraciones concurrentes, reubica la fila real en O(1) usando el índice en memoria
+ * y jamás sobrescribe una fila que tenga un RIF distinto.
+ */
+function resolverFilaSegura(datos, numFilaSugerida, rifEsperado, empresaEsperada, razonSocialEsperada, indiceOpcional, filasUsadasSet) {
+  const filaNum = Number(numFilaSugerida);
+  const rifRaw = String(rifEsperado || "").trim();
+  const empRaw = String(empresaEsperada || "").trim();
+  const razonRaw = String(razonSocialEsperada || "").trim();
+  const tieneIdentificador = Boolean(rifRaw || empRaw || razonRaw);
+
+  // Compatibilidad con llamadas legadas que solo envían { fila }
   if (!tieneIdentificador) {
     return (filaNum > 1 && filaNum <= datos.length) ? filaNum : -1;
   }
 
-  const rifNorm = normalizarRifComparacion(rifEsperado);
-  const empNorm = normalizarTextoComparacion(empresaEsperada);
+  const rifNorm = limpiarRifCruce(rifRaw);
+  const empExact = normalizarTextoComparacion(empRaw);
+  const razonExact = normalizarTextoComparacion(razonRaw);
+  const empCruce = normalizarNombreEmpresaCruce(empRaw);
+  const razonCruce = normalizarNombreEmpresaCruce(razonRaw);
 
-  // 1. Verificación rápida O(1) en la fila esperada
-  if (filaNum > 1 && filaNum <= datos.length) {
+  const nombreCoincideConFila = (filaArr) => {
+    const fExact = normalizarTextoComparacion(filaArr[0]);
+    const fCruce = normalizarNombreEmpresaCruce(filaArr[0]);
+    if (!fExact && !fCruce) return false;
+    return (
+      (empExact && fExact === empExact) ||
+      (razonExact && fExact === razonExact) ||
+      (empCruce && fCruce === empCruce) ||
+      (razonCruce && fCruce === razonCruce)
+    );
+  };
+
+  // 1. Verificación rápida O(1) en la fila sugerida
+  if (filaNum > 1 && filaNum <= datos.length && (!filasUsadasSet || !filasUsadasSet.has(filaNum))) {
     const filaActual = datos[filaNum - 1];
-    const rifFila = normalizarRifComparacion(filaActual[1]);
-    const empFila = normalizarTextoComparacion(filaActual[0]);
+    const empActual = String(filaActual[0] || "").trim();
+    const regActual = String(filaActual[6] || "").trim();
 
-    if ((rifNorm && rifFila === rifNorm) || (!rifNorm && empNorm && empFila === empNorm)) {
-      return filaNum;
-    }
-  }
+    if (!esFilaEncabezadoOVacia(empActual, regActual)) {
+      const rifFila = limpiarRifCruce(filaActual[1]);
 
-  // 2. La fila se desplazó por una eliminación previa: buscar coincidencia exacta RIF + Empresa
-  if (rifNorm && empNorm) {
-    for (let i = 1; i < datos.length; i++) {
-      if (normalizarRifComparacion(datos[i][1]) === rifNorm && normalizarTextoComparacion(datos[i][0]) === empNorm) {
-        return i + 1;
+      if (rifNorm && rifFila) {
+        // Ambos tienen RIF válido: deben coincidir exactamente
+        if (rifFila === rifNorm) {
+          // Si no se envió nombre o el nombre coincide (o es RIF único), confirmar en O(1)
+          if ((!empExact && !razonExact) || nombreCoincideConFila(filaActual)) {
+            return filaNum;
+          }
+          const listaRif = indiceOpcional ? indiceOpcional.mapaPorRif.get(rifNorm) : null;
+          if (!listaRif || listaRif.length <= 1) {
+            return filaNum;
+          }
+        }
+      } else if (nombreCoincideConFila(filaActual)) {
+        // Al menos uno no tiene RIF válido, pero el nombre/razón social coincide exactamente
+        return filaNum;
       }
     }
   }
 
-  // 3. Respaldo por RIF único (si tiene longitud válida)
-  if (rifNorm && rifNorm.length >= 5) {
-    for (let i = 1; i < datos.length; i++) {
-      if (normalizarRifComparacion(datos[i][1]) === rifNorm) {
-        return i + 1;
-      }
+  // 2. Reubicación automática en memoria mediante índice O(1)
+  const indice = indiceOpcional || construirIndiceFilasActivas(datos);
+  const candidatosSet = new Set();
+  const agregarCandidatos = (lista) => {
+    if (!lista) return;
+    for (let k = 0; k < lista.length; k++) {
+      candidatosSet.add(lista[k]);
     }
+  };
+
+  if (rifNorm) {
+    // Prioridad 1: Índice exacto rif_norm -> filaActual
+    agregarCandidatos(indice.mapaPorRif.get(rifNorm));
+
+    // Prioridad 2: Solo si no apareció por RIF, buscar en filas SIN RIF cargado (jamás pisar otro RIF distinto)
+    if (candidatosSet.size === 0) {
+      if (empExact) agregarCandidatos(indice.mapaSinRifPorNombre.get(empExact));
+      if (razonExact) agregarCandidatos(indice.mapaSinRifPorNombre.get(razonExact));
+      if (empCruce) agregarCandidatos(indice.mapaSinRifPorNombre.get(empCruce));
+      if (razonCruce) agregarCandidatos(indice.mapaSinRifPorNombre.get(razonCruce));
+    }
+  } else {
+    // El cliente reportado no tiene RIF válido: buscar por empresa_norm / razon_social_norm
+    if (empExact) agregarCandidatos(indice.mapaTodosPorNombre.get(empExact));
+    if (razonExact) agregarCandidatos(indice.mapaTodosPorNombre.get(razonExact));
+    if (empCruce) agregarCandidatos(indice.mapaTodosPorNombre.get(empCruce));
+    if (razonCruce) agregarCandidatos(indice.mapaTodosPorNombre.get(razonCruce));
   }
 
-  // 4. Respaldo por nombre exacto de empresa cuando no tiene RIF cargado
-  if (!rifNorm && empNorm) {
-    for (let i = 1; i < datos.length; i++) {
-      if (normalizarTextoComparacion(datos[i][0]) === empNorm) {
-        return i + 1;
-      }
-    }
-  }
+  if (candidatosSet.size === 0) return -1;
 
-  return -1;
+  const candidatos = Array.from(candidatosSet);
+  const disponibles = filasUsadasSet ? candidatos.filter(f => !filasUsadasSet.has(f)) : candidatos;
+  const pool = disponibles.length > 0 ? disponibles : candidatos;
+
+  if (pool.length === 1) return pool[0];
+
+  // Desempate si hay múltiples sucursales con mismo RIF o nombre: priorizar nombre exacto y menor distancia a filaNum
+  const conNombre = (empExact || razonExact)
+    ? pool.filter(f => nombreCoincideConFila(datos[f - 1]))
+    : [];
+  const finales = conNombre.length > 0 ? conNombre : pool;
+
+  if (filaNum > 1) {
+    finales.sort((a, b) => Math.abs(a - filaNum) - Math.abs(b - filaNum));
+  }
+  return finales[0];
 }
 
 /**
@@ -270,9 +381,95 @@ function eliminarFilasEnBloquesDescendentes(sheet, listaFilas) {
 
 /**
  * ============================================================================
- * 3. LÓGICA DE ENDPOINTS API PARA EL BOT DE PLAYWRIGHT (CONTRATO INTACTO)
+ * 3. LÓGICA DE ENDPOINTS API PARA CONEXIÓN EN LÍNEA V2 (HUBSP-BOT)
  * ============================================================================
  */
+
+const ESTATUS_CANONICOS = [
+  "Lista",
+  "Gestión de Contacto",
+  "Faltan Recaudos",
+  "No Procede",
+  "Ilocalizable"
+];
+
+function normalizarClaveSinAcentos(valor) {
+  return String(valor || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toUpperCase();
+}
+
+function esFilaSinGestion(estatusRaw) {
+  const norm = normalizarClaveSinAcentos(estatusRaw);
+  if (!norm || norm === "--" || norm === "-") return true;
+  if (norm === "SIN GESTION" || norm === "SIN GESTIONAR" || norm === "POR ASIGNAR") return true;
+  if (norm.includes("SELECCIONE")) return true;
+  return false;
+}
+
+/**
+ * Normaliza Estatus de Gestión ignorando mayúsculas/acentos a uno de los 5 nombres canónicos:
+ * "Lista", "Gestión de Contacto", "Faltan Recaudos", "No Procede", "Ilocalizable".
+ * Devuelve "" si está sin gestión o no corresponde a ninguno de los 5 estatus canónicos.
+ */
+function obtenerEstatusCanonico(estatusRaw) {
+  if (esFilaSinGestion(estatusRaw)) return "";
+  const mapeado = mapearEstatusHubspotAPortal(estatusRaw);
+  return ESTATUS_CANONICOS.indexOf(mapeado) !== -1 ? mapeado : "";
+}
+
+function tieneFueraDeZonaActivo(valorFdz, comentarios) {
+  if (valorFdz === true || valorFdz === 1) return true;
+  const fdzNorm = normalizarClaveSinAcentos(valorFdz);
+  if (fdzNorm === "SI" || fdzNorm === "TRUE" || fdzNorm === "1" || fdzNorm === "X") {
+    return true;
+  }
+  if (/\[FUERA DE ZONA\]/i.test(String(comentarios || ""))) {
+    return true;
+  }
+  return false;
+}
+
+function esEstadoHubspotCerrado(estadoHubspotRaw) {
+  const est = normalizarClaveSinAcentos(estadoHubspotRaw);
+  if (!est || est === "--" || est === "POR ACTUALIZAR" || est === "POR ASIGNAR" || est === "PENDIENTE") {
+    return false;
+  }
+  if (
+    est.includes("ACTUALIZADO") ||
+    est.includes("AVANZADO") ||
+    est.includes("SINCRONIZADO") ||
+    est.includes("NO EXISTE") ||
+    est.includes("DESISTIDO")
+  ) {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Regla inteligente de "Pendiente de Sincronizar" (Conexión en Línea v2):
+ * a) Tiene uno de los 5 estatus canónicos Y Estado en HubSpot NO está cerrado, O BIEN
+ * b) Tiene Fuera de Zona activo (SI, SÍ, TRUE, 1, X o [FUERA DE ZONA] en comentarios).
+ */
+function esFilaPendienteSincronizar(estatusCanonico, estadoHubspotRaw, fdzActivo) {
+  if (fdzActivo) return true;
+  if (estatusCanonico && !esEstadoHubspotCerrado(estadoHubspotRaw)) return true;
+  return false;
+}
+
+function crearMapaEstatusVacio() {
+  return {
+    "Lista": 0,
+    "Gestión de Contacto": 0,
+    "Faltan Recaudos": 0,
+    "No Procede": 0,
+    "Ilocalizable": 0
+  };
+}
 
 function apiObtenerFiltros() {
   const sheet = obtenerHojaBD();
@@ -284,64 +481,132 @@ function apiObtenerFiltros() {
     const fila = datos[i];
     const empresa = String(fila[0] || "").trim();
     const region = String(fila[6] || "").trim();
-    const estatus = String(fila[7] || "").trim();
-    const estadoHubspot = String(fila[10] || "").trim().toUpperCase();
 
     if (esFilaEncabezadoOVacia(empresa, region)) continue;
 
-    if (!mapaRegiones[region]) mapaRegiones[region] = 0;
+    if (!mapaRegiones[region]) {
+      mapaRegiones[region] = {
+        nombre: region,
+        pendientes: 0,
+        fuera_de_zona: 0,
+        sin_gestion: 0,
+        auditoria_total: 0,
+        por_estatus: crearMapaEstatusVacio()
+      };
+    }
 
-    if (esEstatusGestionadoValido(estatus) && estadoHubspot === "POR ACTUALIZAR") {
-      mapaRegiones[region]++;
+    const regStats = mapaRegiones[region];
+    const estatusRaw = String(fila[7] || "").trim();
+    const comentarios = String(fila[9] || "");
+    const estadoHubspot = fila[10];
+    const fdzActivo = tieneFueraDeZonaActivo(fila[12], comentarios);
+    const sinGestion = esFilaSinGestion(estatusRaw);
+    const estatusCanonico = sinGestion ? "" : obtenerEstatusCanonico(estatusRaw);
+    const esPendiente = esFilaPendienteSincronizar(estatusCanonico, estadoHubspot, fdzActivo);
+
+    regStats.auditoria_total++;
+    if (fdzActivo) regStats.fuera_de_zona++;
+    if (sinGestion) regStats.sin_gestion++;
+
+    if (esPendiente) {
+      regStats.pendientes++;
       totalPendientes++;
+      if (estatusCanonico && regStats.por_estatus[estatusCanonico] !== undefined) {
+        regStats.por_estatus[estatusCanonico]++;
+      }
     }
   }
 
-  const listaRegiones = Object.keys(mapaRegiones).sort().map(nombre => ({
-    nombre: nombre,
-    pendientes: mapaRegiones[nombre]
-  }));
+  const listaRegiones = Object.keys(mapaRegiones)
+    .sort()
+    .map(nombre => mapaRegiones[nombre]);
 
   return {
     status: "success",
-    regiones: listaRegiones,
-    total_pendientes: totalPendientes
+    total_pendientes: totalPendientes,
+    regiones: listaRegiones
   };
 }
 
-function apiObtenerLote(regionFiltro, estatusFiltro, estadoHubspotFiltro) {
+function apiObtenerLote(regionFiltro, estatusFiltro, estadoHubspotFiltro, modoLoteParam, soloFdzParam) {
   const sheet = obtenerHojaBD();
   const datos = sheet.getDataRange().getValues();
   const clientes = [];
   const tz = Session.getScriptTimeZone() || "America/Caracas";
 
-  const regBuscada = String(regionFiltro || "").trim().toUpperCase();
-  const estBuscado = String(estatusFiltro || "").trim().toUpperCase();
-  const hubBuscado = String(estadoHubspotFiltro || "POR ACTUALIZAR").trim().toUpperCase();
+  const regBuscada = normalizarClaveSinAcentos(regionFiltro);
+  const estNorm = normalizarClaveSinAcentos(estatusFiltro);
+  const modoNorm = normalizarClaveSinAcentos(modoLoteParam).toLowerCase();
+  const hubNorm = normalizarClaveSinAcentos(estadoHubspotFiltro);
+  const fdzParamNorm = normalizarClaveSinAcentos(soloFdzParam);
+  const soloFdz = (fdzParamNorm === "1" || fdzParamNorm === "TRUE" || fdzParamNorm === "SI");
+
+  let modoEfectivo = "pendientes";
+  if (modoNorm === "sin_gestion" || modoNorm === "sin gestion" || estNorm === "SIN_GESTION" || estNorm === "SIN GESTION") {
+    modoEfectivo = "sin_gestion";
+  } else if (
+    modoNorm === "auditoria_completa" ||
+    modoNorm === "auditoria completa" ||
+    estNorm === "AUDITORIA_COMPLETA" ||
+    estNorm === "AUDITORIA COMPLETA" ||
+    (!modoNorm && hubNorm === "TODOS")
+  ) {
+    modoEfectivo = "auditoria_completa";
+  }
+
+  const esFiltroEstatusEspecial = (
+    !estNorm ||
+    estNorm === "TODOS" ||
+    estNorm === "TODAS" ||
+    estNorm === "SIN_GESTION" ||
+    estNorm === "SIN GESTION" ||
+    estNorm === "AUDITORIA_COMPLETA" ||
+    estNorm === "AUDITORIA COMPLETA"
+  );
+  const estCanonicoBuscado = esFiltroEstatusEspecial ? "" : obtenerEstatusCanonico(estatusFiltro);
 
   for (let i = 1; i < datos.length; i++) {
     const fila = datos[i];
     const empresa = String(fila[0] || "").trim();
     const region = String(fila[6] || "").trim();
-    const estatus = String(fila[7] || "").trim();
-    const estadoHubspot = String(fila[10] || "").trim().toUpperCase();
 
     if (esFilaEncabezadoOVacia(empresa, region)) continue;
-    if (!esEstatusGestionadoValido(estatus)) continue;
-    if (hubBuscado !== "TODOS" && estadoHubspot !== hubBuscado) continue;
-    if (regBuscada && regBuscada !== "TODAS" && region.toUpperCase() !== regBuscada) continue;
-    if (estBuscado && estBuscado !== "TODOS" && estatus.toUpperCase() !== estBuscado) continue;
+    if (regBuscada && regBuscada !== "TODAS" && regBuscada !== "TODOS" && normalizarClaveSinAcentos(region) !== regBuscada) {
+      continue;
+    }
+
+    const estatusRaw = String(fila[7] || "").trim();
+    const comentarios = String(fila[9] || "").trim();
+    const estadoHubspot = String(fila[10] || "").trim();
+    const fdzActivo = tieneFueraDeZonaActivo(fila[12], comentarios);
+    const sinGestion = esFilaSinGestion(estatusRaw);
+    const estatusCanonico = sinGestion ? "" : obtenerEstatusCanonico(estatusRaw);
+
+    if (soloFdz) {
+      if (!fdzActivo) continue;
+      if (!esFiltroEstatusEspecial && (!estCanonicoBuscado || estatusCanonico !== estCanonicoBuscado)) continue;
+    } else if (modoEfectivo === "sin_gestion") {
+      if (!sinGestion) continue;
+    } else if (modoEfectivo === "auditoria_completa") {
+      if (!esFiltroEstatusEspecial && (!estCanonicoBuscado || estatusCanonico !== estCanonicoBuscado)) continue;
+    } else {
+      // modoEfectivo === "pendientes" (por defecto): regla inteligente del punto 1
+      if (!esFilaPendienteSincronizar(estatusCanonico, estadoHubspot, fdzActivo)) continue;
+      if (!esFiltroEstatusEspecial && (!estCanonicoBuscado || estatusCanonico !== estCanonicoBuscado)) continue;
+    }
 
     clientes.push({
       fila: i + 1,
       empresa: empresa,
+      razon_social: empresa,
       rif: String(fila[1] || "").trim(),
-      estatus: estatus,
+      estatus: estatusCanonico || (sinGestion ? "" : estatusRaw),
       fecha: formatearFechaRapidaInput(fila[8], tz),
-      comentarios: String(fila[9] || "").trim(),
+      comentarios: comentarios,
       region: region,
       agencia: String(fila[5] || "").trim(),
-      estado_hubspot: String(fila[10] || "").trim()
+      fueraDeZona: fdzActivo ? "SI" : "",
+      estado_hubspot: estadoHubspot
     });
   }
 
@@ -353,7 +618,7 @@ function apiObtenerLote(regionFiltro, estatusFiltro, estadoHubspotFiltro) {
 }
 
 /**
- * Mapea cualquier variante de estatus proveniente de HubSpot al nombre canónico exacto
+ * Mapea cualquier variante de estatus proveniente de HubSpot o de la hoja al nombre canónico exacto
  * que utiliza el Portal Web (Lista, Gestión de Contacto, Faltan Recaudos, No Procede, Ilocalizable).
  */
 function mapearEstatusHubspotAPortal(estatusRaw) {
@@ -366,6 +631,18 @@ function mapearEstatusHubspotAPortal(estatusRaw) {
     .replace(/[\u0300-\u036f]/g, "")
     .replace(/\s+/g, " ")
     .trim();
+
+  if (
+    !norm ||
+    norm === "--" ||
+    norm === "-" ||
+    norm === "sin gestion" ||
+    norm === "sin gestionar" ||
+    norm === "por asignar" ||
+    norm.includes("seleccione")
+  ) {
+    return "";
+  }
 
   if (
     norm === "listo" ||
@@ -454,6 +731,17 @@ function normalizarFechaHubspotASheets(fechaRaw, tz) {
 }
 
 function apiReportarResultados(resultados) {
+  if (!Array.isArray(resultados) || resultados.length === 0) {
+    return {
+      status: "success",
+      mensaje: "Sin resultados por procesar",
+      actualizados: 0,
+      sincronizados_hubspot: 0,
+      bajas_ejecutadas: 0,
+      no_encontrados: 0
+    };
+  }
+
   const lock = LockService.getScriptLock();
   lock.waitLock(30000);
 
@@ -461,16 +749,33 @@ function apiReportarResultados(resultados) {
     const sheet = obtenerHojaBD();
     asegurarColumnas(sheet);
     const datos = sheet.getDataRange().getValues();
+    const indiceFilas = construirIndiceFilasActivas(datos);
+    const filasUsadasLote = new Set();
     const tz = Session.getScriptTimeZone() || "America/Caracas";
     const marcaTiempo = obtenerMarcaTemporalActual();
     const filasParaBaja = [];
     const filasValoresBajas = [];
     let actualizadosReales = 0;
     let sincronizadosDesdeHubspot = 0;
+    let noEncontrados = 0;
 
     resultados.forEach(item => {
-      const filaReal = resolverFilaSegura(datos, item.fila, item.rif, item.empresa);
-      if (filaReal <= 1 || filaReal > datos.length) return;
+      if (!item || typeof item !== "object") return;
+
+      const filaReal = resolverFilaSegura(
+        datos,
+        item.fila,
+        item.rif,
+        item.empresa || item.nombre,
+        item.razon_social,
+        indiceFilas,
+        filasUsadasLote
+      );
+      if (filaReal <= 1 || filaReal > datos.length) {
+        noEncontrados++;
+        return;
+      }
+      filasUsadasLote.add(filaReal);
 
       // 1. Manejo de desmarcar_fuera_de_zona (si el bot reubicó o validó zona en HubSpot)
       if (Boolean(item.desmarcar_fuera_de_zona)) {
@@ -529,13 +834,15 @@ function apiReportarResultados(resultados) {
       } else {
         // 3. Flujo estándar existente (ACTUALIZADO, NO EXISTE CLIENTE, YA ESTABA AVANZADO, etc.)
         const estadoHubspot = String(item.estado_hubspot || "ACTUALIZADO").trim();
-        const estatusFinal = item.estatus_final ? mapearEstatusHubspotAPortal(item.estatus_final) : "";
+        const estatusFinal = item.estatus_final
+          ? mapearEstatusHubspotAPortal(item.estatus_final)
+          : obtenerEstatusCanonico(datos[filaReal - 1][7]);
 
         sheet.getRange(filaReal, 11, 1, 2).setValues([[estadoHubspot, marcaTiempo]]);
         datos[filaReal - 1][10] = estadoHubspot;
         datos[filaReal - 1][11] = marcaTiempo;
 
-        if (estatusFinal) {
+        if (estatusFinal && estatusFinal !== String(datos[filaReal - 1][7] || "").trim()) {
           sheet.getRange(filaReal, 8).setValue(estatusFinal);
           datos[filaReal - 1][7] = estatusFinal;
         }
@@ -544,7 +851,8 @@ function apiReportarResultados(resultados) {
       }
 
       // 4. Evaluación de baja automática (es_baja, No Procede o Ilocalizable)
-      const estatusEval = String(datos[filaReal - 1][7] || "").trim().toLowerCase();
+      const estatusCanonFila = obtenerEstatusCanonico(datos[filaReal - 1][7]);
+      const estatusEval = (estatusCanonFila || String(datos[filaReal - 1][7] || "").trim()).toLowerCase();
       const requiereBaja = Boolean(item.es_baja) || estatusEval === "no procede" || estatusEval === "ilocalizable";
 
       if (requiereBaja && !filasParaBaja.includes(filaReal)) {
@@ -567,7 +875,8 @@ function apiReportarResultados(resultados) {
       mensaje: "Filas actualizadas, sincronizaciones y bajas procesadas correctamente",
       actualizados: actualizadosReales,
       sincronizados_hubspot: sincronizadosDesdeHubspot,
-      bajas_ejecutadas: filasParaBaja.length
+      bajas_ejecutadas: filasParaBaja.length,
+      no_encontrados: noEncontrados
     };
   } finally {
     lock.releaseLock();
@@ -913,6 +1222,8 @@ function guardarCambios(cambios, usuarioAccion) {
     const sheet = obtenerHojaBD();
     asegurarColumnas(sheet);
     const datos = sheet.getDataRange().getValues();
+    const indiceFilas = construirIndiceFilasActivas(datos);
+    const filasUsadasSave = new Set();
     const marcaTiempoGestion = obtenerMarcaTemporalActual();
 
     let guardados = 0;
@@ -920,11 +1231,20 @@ function guardarCambios(cambios, usuarioAccion) {
     const noEncontrados = [];
 
     cambios.forEach(item => {
-      const filaReal = resolverFilaSegura(datos, item.numFila, item.rif, item.empresa);
+      const filaReal = resolverFilaSegura(
+        datos,
+        item.numFila,
+        item.rif,
+        item.empresa,
+        item.razon_social,
+        indiceFilas,
+        filasUsadasSave
+      );
       if (filaReal <= 1 || filaReal > datos.length) {
         noEncontrados.push(item.empresa || item.rif || ("Fila " + item.numFila));
         return;
       }
+      filasUsadasSave.add(filaReal);
 
       const filaActual = datos[filaReal - 1];
       const nuevaAgencia = item.agencia !== undefined ? item.agencia : String(filaActual[5] || "");
@@ -1291,7 +1611,12 @@ function normalizarRifComparacion(rif) {
 }
 
 function normalizarTextoComparacion(txt) {
-  return String(txt || "").toUpperCase().replace(/\s+/g, " ").trim();
+  return String(txt || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toUpperCase()
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 function esFilaEncabezadoOVacia(empresa, region) {
@@ -1304,9 +1629,7 @@ function esFilaEncabezadoOVacia(empresa, region) {
 }
 
 function esEstatusGestionadoValido(estatus) {
-  const limpio = String(estatus || "").trim();
-  if (!limpio || limpio === "--" || limpio.toLowerCase().includes("seleccione")) return false;
-  return true;
+  return !esFilaSinGestion(estatus);
 }
 
 function obtenerMarcaTemporalActual() {
