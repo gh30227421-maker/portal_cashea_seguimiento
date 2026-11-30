@@ -110,12 +110,7 @@
     button:disabled { opacity: 0.65; cursor: not-allowed; transform: none; }
 
     .btn-save { background-color: var(--secondary); color: white; box-shadow: 0 2px 4px rgba(0, 150, 57, 0.2); }
-    .btn-save.has-changes { background-color: var(--accent); animation: pulse-btn 2s infinite; }
-    @keyframes pulse-btn {
-      0% { box-shadow: 0 0 0 0 rgba(254, 80, 0, 0.45); }
-      70% { box-shadow: 0 0 0 7px rgba(254, 80, 0, 0); }
-      100% { box-shadow: 0 0 0 0 rgba(254, 80, 0, 0); }
-    }
+    .btn-save.has-changes { background-color: var(--accent); box-shadow: 0 0 0 3px rgba(254, 80, 0, 0.22); }
     .btn-outline { background-color: #F8FAFC; border-color: var(--border); color: var(--primary); }
     .btn-outline:hover { background-color: #F1F5F9; }
     .btn-admin-lock { background-color: var(--primary); color: white; }
@@ -180,12 +175,11 @@
 
     .pulse-dot {
       width: 7px; height: 7px; background-color: #10B981; border-radius: 50%; display: inline-block;
-      box-shadow: 0 0 0 rgba(16, 185, 129, 0.4); animation: pulse-green 2s infinite;
+      will-change: opacity; animation: pulse-green 2.2s ease-in-out infinite;
     }
     @keyframes pulse-green {
-      0% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.6); }
-      70% { box-shadow: 0 0 0 5px rgba(16, 185, 129, 0); }
-      100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.35; }
     }
 
     .toolbar {
@@ -227,10 +221,28 @@
     .btn-clear-filter:hover { background: #E2E8F0; color: #0F172A; }
 
     .table-container {
-      background: var(--surface); border-radius: var(--radius); border: 1px solid var(--border);
-      overflow-y: auto; overflow-x: auto; max-height: calc(100vh - 225px);
+      background: var(--surface); border-radius: var(--radius) var(--radius) 0 0; border: 1px solid var(--border);
+      overflow-y: auto; overflow-x: auto; max-height: calc(100vh - 270px);
       box-shadow: 0 1px 3px rgba(0,0,0,0.03);
     }
+    .pagination-bar {
+      background: #FFFFFF; border: 1px solid var(--border); border-top: none;
+      border-radius: 0 0 var(--radius) var(--radius); padding: 8px 16px;
+      display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;
+      font-size: 0.77rem; color: #334155; font-weight: 600;
+    }
+    .pagination-left, .pagination-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .page-size-select {
+      height: 28px; padding: 2px 8px; border: 1px solid var(--border); border-radius: 6px;
+      background: #F8FAFC; color: var(--primary); font-weight: 700; font-size: 0.75rem; cursor: pointer; outline: none;
+    }
+    .btn-page {
+      height: 28px; padding: 0 10px; font-size: 0.74rem; font-weight: 700;
+      background: #F8FAFC; color: var(--primary); border: 1px solid var(--border); border-radius: 6px;
+    }
+    .btn-page:hover:not(:disabled) { background: #EFF6FF; border-color: #93C5FD; }
+    .btn-page:disabled { opacity: 0.45; cursor: not-allowed; }
+    .page-indicator { padding: 0 6px; color: #0F172A; font-weight: 700; }
     table { width: 100%; border-collapse: collapse; table-layout: fixed; min-width: 980px; }
     th {
       background-color: var(--primary); color: white; padding: 11px 12px; text-align: left;
@@ -318,9 +330,9 @@
     }
     .status-badge-button svg { width: 14px; height: 14px; stroke: currentColor; flex-shrink: 0; }
     .status-picker-dropdown {
-      position: absolute; top: 100%; left: 0; right: 0; background: #FFFFFF; border: 1px solid var(--border);
-      border-radius: var(--radius); box-shadow: 0 10px 25px -4px rgba(0,0,0,0.16); z-index: 500;
-      margin-top: 4px; display: none; overflow: hidden; padding: 4px 0;
+      position: fixed; background: #FFFFFF; border: 1px solid var(--border);
+      border-radius: var(--radius); box-shadow: 0 12px 28px -4px rgba(0,0,0,0.22); z-index: 2600;
+      display: none; overflow: hidden; padding: 4px 0; min-width: 195px;
     }
     .status-picker-option {
       padding: 8px 12px; font-size: 0.79rem; font-weight: 600; cursor: pointer;
@@ -829,7 +841,7 @@
         </div>
       </div>
 
-      <div class="table-container">
+      <div class="table-container" id="contenedorTablaCartera" onscroll="cerrarDropdownEstatusGlobal()">
         <table>
           <thead>
             <tr>
@@ -844,6 +856,26 @@
             <tr><td colspan="5" style="text-align: center; padding: 45px; color: var(--text-muted);">Cargando registros...</td></tr>
           </tbody>
         </table>
+      </div>
+      <div class="pagination-bar" id="barraPaginacion">
+        <div class="pagination-left">
+          <span id="lblRangoPaginacion">Mostrando 0 de 0 clientes</span>
+          <label style="display:inline-flex;align-items:center;gap:5px;color:var(--text-muted);font-weight:500;">
+            <span>| Filas por vista:</span>
+            <select id="selectFilasPorPagina" class="page-size-select" onchange="cambiarFilasPorPagina(this.value)">
+              <option value="50">50</option>
+              <option value="80" selected>80</option>
+              <option value="150">150</option>
+            </select>
+          </label>
+        </div>
+        <div class="pagination-right">
+          <button type="button" id="btnPagPrimera" class="btn-page" onclick="irAPagina(1)" disabled>« Primera</button>
+          <button type="button" id="btnPagAnterior" class="btn-page" onclick="irAPagina(paginaActual - 1)" disabled>‹ Anterior</button>
+          <span id="lblPaginaActual" class="page-indicator">Página 1 de 1</span>
+          <button type="button" id="btnPagSiguiente" class="btn-page" onclick="irAPagina(paginaActual + 1)" disabled>Siguiente ›</button>
+          <button type="button" id="btnPagUltima" class="btn-page" onclick="irAPaginaUltima()" disabled>Última »</button>
+        </div>
       </div>
     </div>
 
@@ -878,6 +910,7 @@
     </div>
   </main>
 
+  <div id="globalStatusDropdown" class="status-picker-dropdown"></div>
   <div id="toast"></div>
 
   <script>
@@ -937,8 +970,24 @@
     let catalogo = {};
     let catalogoMaestroAgencias = [];
     let clientesCargados = [];
+    let indicesFiltrados = [];
+    let paginaActual = 1;
+    let filasPorPagina = 80;
+    let totalPaginasActual = 1;
+    let filaDropdownEstatusActiva = -1;
+    let radiografiaPendienteRender = true;
     let listaRadiografiaActual = [];
     let indicesModificados = new Set();
+
+    const IDS_COMBOBOXES_FIJOS = [
+      "dropdownRegion",
+      "dropdownAgencia",
+      "dropdownNcRegion",
+      "dropdownNcAgencia",
+      "dropdownFiltroAgencia",
+      "dropdownActividad",
+      "dropdownEstatus"
+    ];
 
     let esModoAdmin = false;
     let pinAdminActivo = "";
@@ -1153,18 +1202,46 @@
      * ============================================================================
      */
 
+    function inicializarDropdownEstatusGlobal() {
+      const drop = document.getElementById("globalStatusDropdown");
+      if (!drop) return;
+      drop.innerHTML = LISTA_ESTATUS_CONFIG.map((opt, optIdx) => `
+        <div class="status-picker-option" onclick="seleccionarOpcionEstatusGlobal(${optIdx})">
+          <span class="status-dot ${opt.dot}"></span>
+          <span>${escaparHtml(opt.label)}</span>
+        </div>
+      `).join("");
+    }
+
+    function cerrarDropdownEstatusGlobal() {
+      if (filaDropdownEstatusActiva === -1) return;
+      filaDropdownEstatusActiva = -1;
+      const drop = document.getElementById("globalStatusDropdown");
+      if (drop) drop.style.display = "none";
+    }
+
+    function cerrarMenusFlotantes() {
+      cerrarDropdownEstatusGlobal();
+      for (let i = 0; i < IDS_COMBOBOXES_FIJOS.length; i++) {
+        const el = document.getElementById(IDS_COMBOBOXES_FIJOS[i]);
+        if (el && el.style.display !== "none") el.style.display = "none";
+      }
+    }
+
     window.onload = function() {
+      inicializarDropdownEstatusGlobal();
       const guardado = leerUsuarioGuardado();
       if (guardado) establecerUsuarioActivo(guardado);
 
       iniciarAplicacionUnificada();
 
       document.addEventListener("click", function(e) {
-        if (!e.target.closest('.custom-combobox-container') && !e.target.closest('.status-picker-container')) {
-          document.querySelectorAll('.combobox-dropdown').forEach(d => d.style.display = 'none');
-          document.querySelectorAll('.status-picker-dropdown').forEach(d => d.style.display = 'none');
+        if (!e.target.closest('.custom-combobox-container') && !e.target.closest('.status-picker-container') && !e.target.closest('#globalStatusDropdown')) {
+          cerrarMenusFlotantes();
         }
       });
+
+      window.addEventListener("resize", cerrarDropdownEstatusGlobal);
 
       document.addEventListener("keydown", function(e) {
         if (e.key === "Escape" || e.key === "Enter") {
@@ -1244,7 +1321,6 @@
               regionesAdminSeleccionadas = payloadSesion.regiones || ["TODAS"];
               const etiqueta = regionesAdminSeleccionadas.includes("TODAS") ? "TODAS LAS REGIONES" : regionesAdminSeleccionadas.join(", ");
               procesarDatosRecibidos(paquete.clientes, `CONSOLA SUPERVISOR | Regiones: ${etiqueta}`);
-              renderizarRadiografiaAgencias();
               if (payloadSesion.pestana === "RADIOGRAFIA") {
                 cambiarPestanaAdmin("RADIOGRAFIA");
               }
@@ -1378,8 +1454,7 @@
     }
 
     function abrirDropdown(tipo) {
-      document.querySelectorAll('.combobox-dropdown').forEach(d => d.style.display = 'none');
-      document.querySelectorAll('.status-picker-dropdown').forEach(d => d.style.display = 'none');
+      cerrarMenusFlotantes();
 
       if (tipo === 'region') {
         renderizarOpcionesDropdown('dropdownRegion', listaRegiones, (val) => {
@@ -1675,7 +1750,6 @@
         .withSuccessHandler(function(data) {
           const etiqueta = regionesAdminSeleccionadas.includes("TODAS") ? "TODAS LAS REGIONES" : regionesAdminSeleccionadas.join(", ");
           procesarDatosRecibidos(data, `CONSOLA SUPERVISOR | Regiones: ${etiqueta}`);
-          renderizarRadiografiaAgencias();
           if (conservarPestana && pestanaAdminActual === "RADIOGRAFIA") {
             cambiarPestanaAdmin("RADIOGRAFIA");
           }
@@ -1743,7 +1817,7 @@
       if (pestana === "RADIOGRAFIA") {
         btnCartera.classList.remove("active"); btnRadio.classList.add("active");
         contCartera.style.display = "none"; contRadio.style.display = "block";
-        renderizarRadiografiaAgencias();
+        if (radiografiaPendienteRender) renderizarRadiografiaAgencias();
       } else {
         btnRadio.classList.remove("active"); btnCartera.classList.add("active");
         contRadio.style.display = "none"; contCartera.style.display = "block";
@@ -1752,12 +1826,20 @@
 
     /**
      * ============================================================================
-     * PROCESAMIENTO Y RENDERIZADO SEGURO DE TABLA (OPTIMIZADO O(1) POR FILA)
+     * PROCESAMIENTO Y RENDERIZADO PAGINADO EN MEMORIA (CERO CONGELAMIENTO)
      * ============================================================================
      */
 
+    function actualizarCacheCliente(c) {
+      c._searchStr = `${c.empresa} ${c.rif} ${c.contacto} ${c.gestionadoPor}`.toLowerCase();
+      c._esHoy = esFechaDeHoy(c.fechaGestionAgencia);
+      c._diasGestion = c.fechaGestionAgencia ? diasDesdeGestion(c.fechaGestionAgencia) : 999;
+    }
+
     function procesarDatosRecibidos(data, textoUbicacion) {
       indicesModificados.clear();
+      radiografiaPendienteRender = true;
+      paginaActual = 1;
 
       const dataOrdenada = [...(data || [])].sort((a, b) => {
         const estA = (a.estatus || "").trim();
@@ -1771,7 +1853,7 @@
         const comLimpio = (c.comentarios || "").trim();
         const tienePrefijoPlanilla = comLimpio.toUpperCase().includes("CUENTA APERTURADA - PLANILLA PENDIENTE");
 
-        return {
+        const obj = {
           ...c,
           empresa: (c.empresa || "").trim(),
           rif: (c.rif || "").trim(),
@@ -1797,6 +1879,8 @@
           planillaPendiente: tienePrefijoPlanilla,
           planillaPendienteOriginal: tienePrefijoPlanilla
         };
+        actualizarCacheCliente(obj);
+        return obj;
       });
 
       document.getElementById("inputFiltroAgenciaAdmin").value = "Todas las Agencias";
@@ -1809,8 +1893,7 @@
       soloFueraDeZonaActivo = false;
       document.getElementById("btnFiltroFueraZona").classList.remove("active");
 
-      renderTabla();
-      recalcularKPIs();
+      ejecutarFiltrosLocales(true);
       actualizarContadorFueraDeZona();
       refrescarAparienciaBotonGuardar();
       document.getElementById("filtroActualTexto").textContent = textoUbicacion;
@@ -1882,15 +1965,9 @@
 
       const estaFdz = c.fueraDeZona === "SI";
       const fdzContainerClass = estaFdz ? "checkbox-fdz-container is-active" : "checkbox-fdz-container";
+      const claseFilaMod = indicesModificados.has(index) ? ' class="fila-modificada"' : '';
 
-      const opcionesDropdownHtml = LISTA_ESTATUS_CONFIG.map((opt, optIdx) => `
-        <div class="status-picker-option" onclick="seleccionarOpcionEstatusPorIdx(${index}, ${optIdx})">
-          <span class="status-dot ${opt.dot}"></span>
-          <span>${escaparHtml(opt.label)}</span>
-        </div>
-      `).join("");
-
-      return `<tr id="fila_${index}">
+      return `<tr id="fila_${index}"${claseFilaMod}>
         <td>
           <div class="empresa-title">${escaparHtml(c.empresa)}</div>
           <div class="badges-row">
@@ -1926,10 +2003,6 @@
               <span id="status_txt_${index}">${escaparHtml(confEstatusActual.label)}</span>
               <svg viewBox="0 0 24 24" fill="none" stroke-width="2"><polyline points="6 9 12 15 18 9"></polyline></svg>
             </div>
-            <input type="hidden" id="estatus_${index}" value="${escaparHtml(c.estatus)}">
-            <div class="status-picker-dropdown" id="status_drop_${index}">
-              ${opcionesDropdownHtml}
-            </div>
           </div>
           <div id="hubspot_info_${index}">
             ${generarHtmlTrazabilidadHubSpot(c.estadoHubspot, c.fechaActualizacion)}
@@ -1948,34 +2021,83 @@
       </tr>`;
     }
 
-    function renderTabla() {
+    function renderPaginaActual(resetScroll = true) {
+      cerrarDropdownEstatusGlobal();
       const tbody = document.getElementById("tablaBody");
+      const totalFiltrados = indicesFiltrados.length;
 
       if (clientesCargados.length === 0) {
         tbody.innerHTML = '<tr><td colspan="5" style="text-align: center; padding: 35px; color: var(--text-muted);">No se encontraron clientes en esta vista.</td></tr>';
-        actualizarContadorVista(0, 0);
+        actualizarControlesPaginacion(0, 0, 0);
         return;
       }
 
-      const LOTE_INICIAL = 80;
-      const primerasFilas = clientesCargados.slice(0, LOTE_INICIAL).map((c, idx) => construirHtmlFila(c, idx)).join("");
-      const filaSinResultadosFiltro = `<tr id="filaSinCoincidenciasFiltro" style="display: none;"><td colspan="5" style="text-align: center; padding: 32px; color: var(--text-muted); font-weight: 600;">No hay clientes que coincidan con los filtros seleccionados.</td></tr>`;
-      tbody.innerHTML = primerasFilas + filaSinResultadosFiltro;
-
-      if (clientesCargados.length > LOTE_INICIAL) {
-        requestAnimationFrame(() => {
-          const restoFilas = clientesCargados.slice(LOTE_INICIAL).map((c, idx) => construirHtmlFila(c, idx + LOTE_INICIAL)).join("");
-          const refVacia = document.getElementById("filaSinCoincidenciasFiltro");
-          if (refVacia) {
-            refVacia.insertAdjacentHTML("beforebegin", restoFilas);
-          } else {
-            tbody.insertAdjacentHTML("beforeend", restoFilas);
-          }
-          ejecutarFiltrosLocales();
-        });
-      } else {
-        actualizarContadorVista(clientesCargados.length, clientesCargados.length);
+      if (totalFiltrados === 0) {
+        tbody.innerHTML = '<tr><td colspan="5" style="text-align: center; padding: 32px; color: var(--text-muted); font-weight: 600;">No hay clientes que coincidan con los filtros seleccionados.</td></tr>';
+        actualizarControlesPaginacion(0, 0, 0);
+        return;
       }
+
+      totalPaginasActual = Math.max(1, Math.ceil(totalFiltrados / filasPorPagina));
+      if (paginaActual > totalPaginasActual) paginaActual = totalPaginasActual;
+      if (paginaActual < 1) paginaActual = 1;
+
+      const inicio = (paginaActual - 1) * filasPorPagina;
+      const fin = Math.min(inicio + filasPorPagina, totalFiltrados);
+      const loteIndices = indicesFiltrados.slice(inicio, fin);
+
+      tbody.innerHTML = loteIndices.map(idxOriginal => construirHtmlFila(clientesCargados[idxOriginal], idxOriginal)).join("");
+      actualizarControlesPaginacion(inicio + 1, fin, totalFiltrados);
+
+      if (resetScroll) {
+        const cont = document.getElementById("contenedorTablaCartera");
+        if (cont) cont.scrollTop = 0;
+      }
+    }
+
+    function actualizarControlesPaginacion(desde, hasta, totalFiltrados) {
+      const lblRango = document.getElementById("lblRangoPaginacion");
+      const lblPag = document.getElementById("lblPaginaActual");
+      const bPrim = document.getElementById("btnPagPrimera");
+      const bAnt = document.getElementById("btnPagAnterior");
+      const bSig = document.getElementById("btnPagSiguiente");
+      const bUlt = document.getElementById("btnPagUltima");
+
+      if (totalFiltrados === 0) {
+        if (lblRango) lblRango.textContent = "Mostrando 0 clientes";
+        if (lblPag) lblPag.textContent = "Página 1 de 1";
+        if (bPrim) bPrim.disabled = true;
+        if (bAnt) bAnt.disabled = true;
+        if (bSig) bSig.disabled = true;
+        if (bUlt) bUlt.disabled = true;
+        return;
+      }
+
+      totalPaginasActual = Math.max(1, Math.ceil(totalFiltrados / filasPorPagina));
+      if (lblRango) lblRango.textContent = `Viendo ${formatearMiles(desde)}–${formatearMiles(hasta)} de ${formatearMiles(totalFiltrados)} cliente(s)`;
+      if (lblPag) lblPag.textContent = `Página ${paginaActual} de ${totalPaginasActual}`;
+      if (bPrim) bPrim.disabled = (paginaActual <= 1);
+      if (bAnt) bAnt.disabled = (paginaActual <= 1);
+      if (bSig) bSig.disabled = (paginaActual >= totalPaginasActual);
+      if (bUlt) bUlt.disabled = (paginaActual >= totalPaginasActual);
+    }
+
+    function irAPagina(nuevaPagina) {
+      const destino = Number(nuevaPagina);
+      if (isNaN(destino) || destino < 1 || destino > totalPaginasActual || destino === paginaActual) return;
+      paginaActual = destino;
+      renderPaginaActual(true);
+    }
+
+    function irAPaginaUltima() {
+      irAPagina(totalPaginasActual);
+    }
+
+    function cambiarFilasPorPagina(valor) {
+      const n = Number(valor) || 80;
+      filasPorPagina = n;
+      paginaActual = 1;
+      renderPaginaActual(true);
     }
 
     function resolverCodigoAgencia(index) {
@@ -2027,41 +2149,56 @@
     }
 
     function toggleDropdownEstatus(index) {
-      const drop = document.getElementById(`status_drop_${index}`);
       const btn = document.getElementById(`status_btn_${index}`);
-      const estaAbierto = drop.style.display === "block";
+      const drop = document.getElementById("globalStatusDropdown");
+      if (!btn || !drop) return;
 
-      document.querySelectorAll('.status-picker-dropdown').forEach(d => d.style.display = 'none');
-      document.querySelectorAll('.combobox-dropdown').forEach(d => d.style.display = 'none');
-
-      if (!estaAbierto) {
-        btn.classList.remove("error-status-border");
-        drop.style.display = "block";
+      if (filaDropdownEstatusActiva === index && drop.style.display === "block") {
+        cerrarDropdownEstatusGlobal();
+        return;
       }
+
+      cerrarMenusFlotantes();
+      btn.classList.remove("error-status-border");
+      filaDropdownEstatusActiva = index;
+
+      const rect = btn.getBoundingClientRect();
+      const altoEstimado = 218;
+      const espacioAbajo = window.innerHeight - rect.bottom;
+
+      drop.style.width = Math.max(rect.width, 195) + "px";
+      drop.style.left = Math.min(rect.left, window.innerWidth - Math.max(rect.width, 195) - 12) + "px";
+      if (espacioAbajo < altoEstimado && rect.top > altoEstimado) {
+        drop.style.top = (rect.top - altoEstimado - 4) + "px";
+      } else {
+        drop.style.top = (rect.bottom + 4) + "px";
+      }
+      drop.style.display = "block";
     }
 
-    function seleccionarOpcionEstatusPorIdx(index, optIdx) {
+    function seleccionarOpcionEstatusGlobal(optIdx) {
+      const idx = filaDropdownEstatusActiva;
+      cerrarDropdownEstatusGlobal();
+      if (idx < 0) return;
       const opt = LISTA_ESTATUS_CONFIG[optIdx] || LISTA_ESTATUS_CONFIG[0];
-      seleccionarOpcionEstatus(index, opt.valor);
+      seleccionarOpcionEstatus(idx, opt.valor);
     }
 
     function seleccionarOpcionEstatus(index, nuevoValor) {
       const c = clientesCargados[index];
+      if (!c) return;
       c.estatus = nuevoValor;
 
-      const inputHidden = document.getElementById(`estatus_${index}`);
       const txtBtn = document.getElementById(`status_txt_${index}`);
       const btn = document.getElementById(`status_btn_${index}`);
-      const drop = document.getElementById(`status_drop_${index}`);
       const fec = document.getElementById(`fecha_${index}`);
       const chkPend = document.getElementById(`chk_planilla_pend_${index}`);
 
-      if (inputHidden) inputHidden.value = nuevoValor;
       const conf = obtenerConfigEstatus(nuevoValor);
 
       if (txtBtn) txtBtn.textContent = conf.label;
       if (btn) btn.className = `status-badge-button ${conf.clase}`;
-      if (drop) drop.style.display = "none";
+      cerrarDropdownEstatusGlobal();
 
       if (nuevoValor === "Lista" || esModoAdmin) {
         if (fec) fec.disabled = chkPend && chkPend.checked;
@@ -2147,6 +2284,7 @@
     }
 
     function renderizarRadiografiaAgencias() {
+      radiografiaPendienteRender = false;
       const tbody = document.getElementById("tablaRadiografiaBody");
       tbody.innerHTML = "";
       const mapaAgencias = {};
@@ -2258,7 +2396,7 @@
         else if (est === "Faltan Recaudos") rec++;
         else if (est === "No Procede" || est === "Ilocalizable") alerta++;
 
-        if (esFechaDeHoy(c.fechaGestionAgencia)) {
+        if (c._esHoy) {
           hoyCont++;
         }
       }
@@ -2344,13 +2482,12 @@
       }
     }
 
-    function ejecutarFiltrosLocales() {
+    function ejecutarFiltrosLocales(reiniciarPagina = true) {
       const texto = document.getElementById("inputBusqueda").value.toLowerCase().trim();
       const filtroEst = document.getElementById("valFiltroEstatus").value;
       const filtroAg = document.getElementById("valFiltroAgenciaAdmin").value;
       const filtroAct = document.getElementById("valFiltroActividad").value;
 
-      // En Modo Supervisor, si filtra una agencia específica, los KPIs muestran esa agencia
       if (esModoAdmin && filtroAg !== "TODAS") {
         recalcularKPIs(clientesCargados.filter(c => c.agencia === filtroAg));
       } else {
@@ -2365,52 +2502,73 @@
         if (kpi) kpi.classList.add("active-kpi");
       }
 
-      let visibles = 0;
+      const nuevosIndices = [];
+      const total = clientesCargados.length;
 
-      clientesCargados.forEach((c, i) => {
-        const fila = document.getElementById(`fila_${i}`);
-        if (!fila) return;
+      for (let i = 0; i < total; i++) {
+        const c = clientesCargados[i];
+        if (esModoAdmin && filtroAg !== "TODAS" && c.agencia !== filtroAg) continue;
+        if (soloFueraDeZonaActivo && c.fueraDeZona !== "SI") continue;
+
         const estActual = c.estatus;
-        const agActual = c.agencia;
-
-        const matchTxt = !texto ||
-          c.empresa.toLowerCase().includes(texto) ||
-          c.rif.toLowerCase().includes(texto) ||
-          (c.contacto || "").toLowerCase().includes(texto) ||
-          (c.gestionadoPor || "").toLowerCase().includes(texto);
-
-        const matchAg = (!esModoAdmin || filtroAg === "TODAS" || agActual === filtroAg);
-
-        let matchEst = false;
-        if (filtroEst === "TODOS") matchEst = true;
-        else if (filtroEst === "SIN_GESTION") matchEst = (estActual === "");
-        else if (filtroEst === "ALERTA") matchEst = (estActual === "No Procede" || estActual === "Ilocalizable");
-        else matchEst = (estActual === filtroEst);
-
-        let matchAct = true;
-        if (filtroAct === "HOY") {
-          matchAct = esFechaDeHoy(c.fechaGestionAgencia);
-        } else if (filtroAct === "7DIAS") {
-          matchAct = Boolean(c.fechaGestionAgencia) && diasDesdeGestion(c.fechaGestionAgencia) <= 7;
-        } else if (filtroAct === "CON_GESTION") {
-          matchAct = Boolean(c.fechaGestionAgencia);
-        } else if (filtroAct === "SIN_TOCAR") {
-          matchAct = !c.fechaGestionAgencia;
+        if (filtroEst !== "TODOS") {
+          if (filtroEst === "SIN_GESTION") {
+            if (estActual !== "") continue;
+          } else if (filtroEst === "ALERTA") {
+            if (estActual !== "No Procede" && estActual !== "Ilocalizable") continue;
+          } else if (estActual !== filtroEst) {
+            continue;
+          }
         }
 
-        const matchFdz = !soloFueraDeZonaActivo || (c.fueraDeZona === "SI");
-        const mostrar = (matchTxt && matchAg && matchEst && matchAct && matchFdz);
+        if (filtroAct !== "TODAS") {
+          if (filtroAct === "HOY" && !c._esHoy) continue;
+          else if (filtroAct === "7DIAS" && (!c.fechaGestionAgencia || c._diasGestion > 7)) continue;
+          else if (filtroAct === "CON_GESTION" && !c.fechaGestionAgencia) continue;
+          else if (filtroAct === "SIN_TOCAR" && c.fechaGestionAgencia) continue;
+        }
 
-        fila.style.display = mostrar ? "" : "none";
-        if (mostrar) visibles++;
-      });
+        if (texto && !c._searchStr.includes(texto)) continue;
 
-      const filaVacia = document.getElementById("filaSinCoincidenciasFiltro");
-      if (filaVacia) {
-        filaVacia.style.display = (clientesCargados.length > 0 && visibles === 0) ? "" : "none";
+        nuevosIndices.push(i);
       }
 
-      actualizarContadorVista(visibles, clientesCargados.length);
+      indicesFiltrados = nuevosIndices;
+      if (reiniciarPagina) paginaActual = 1;
+
+      actualizarContadorVista(indicesFiltrados.length, total);
+      renderPaginaActual(reiniciarPagina);
+    }
+
+    /**
+     * Si una fila con error de validación está en otra página o filtrada, salta automáticamente a ella
+     */
+    function asegurarFilaVisibleEnPantalla(idxOriginal) {
+      if (esModoAdmin && pestanaAdminActual !== "CARTERA") {
+        cambiarPestanaAdmin("CARTERA");
+      }
+      let pos = indicesFiltrados.indexOf(idxOriginal);
+      if (pos === -1) {
+        document.getElementById("inputBusqueda").value = "";
+        document.getElementById("valFiltroEstatus").value = "TODOS";
+        document.getElementById("inputFiltroEstatus").value = "Todos los Estatus";
+        document.getElementById("valFiltroAgenciaAdmin").value = "TODAS";
+        document.getElementById("inputFiltroAgenciaAdmin").value = "Todas las Agencias";
+        document.getElementById("valFiltroActividad").value = "TODAS";
+        document.getElementById("inputFiltroActividad").value = "Toda la Actividad";
+        soloFueraDeZonaActivo = false;
+        document.getElementById("btnFiltroFueraZona").classList.remove("active");
+        ejecutarFiltrosLocales(false);
+        pos = indicesFiltrados.indexOf(idxOriginal);
+      }
+      if (pos !== -1) {
+        const pagDestino = Math.floor(pos / filasPorPagina) + 1;
+        if (paginaActual !== pagDestino || !document.getElementById(`fila_${idxOriginal}`)) {
+          paginaActual = pagDestino;
+          renderPaginaActual(false);
+        }
+      }
+      return document.getElementById(`fila_${idxOriginal}`);
     }
 
     /**
@@ -2498,9 +2656,8 @@
         if (txtEl && txtEl.value.trim() !== comFinal) txtEl.value = comFinal;
 
         if (!esModoAdmin) {
-          const filaEl = document.getElementById(`fila_${i}`);
-
           if (!est || est === "") {
+            const filaEl = asegurarFilaVisibleEnPantalla(i);
             const btnStatus = document.getElementById(`status_btn_${i}`);
             if (filaEl) filaEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
             if (btnStatus) btnStatus.classList.add("error-status-border");
@@ -2514,6 +2671,7 @@
           }
 
           if (est === "Lista" && !fec && !planillaPendiente) {
+            const filaEl = asegurarFilaVisibleEnPantalla(i);
             const elFecha = document.getElementById(`fecha_${i}`);
             if (filaEl) filaEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
             mostrarAlertaModal(
@@ -2529,6 +2687,7 @@
           const escribioNotaReal = (textoBaseActual !== textoBaseOriginal) && (textoBaseActual.length > 0);
 
           if (!escribioNotaReal) {
+            const filaEl = asegurarFilaVisibleEnPantalla(i);
             const elComent = document.getElementById(`comentarios_${i}`);
             if (filaEl) filaEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
             if (elComent) elComent.classList.add("error-comment-border");
@@ -2596,6 +2755,7 @@
             cli.planillaPendienteOriginal = cli.planillaPendiente;
             cli.fechaGestionAgencia = fechaNuevaGestion;
             cli.gestionadoPor = autorConfirmado;
+            actualizarCacheCliente(cli);
 
             if (item.estatus && item.estatus !== "--") {
               cli.estadoHubspot = "POR ACTUALIZAR";
@@ -2615,10 +2775,11 @@
             }
           });
 
+          radiografiaPendienteRender = true;
           refrescarAparienciaBotonGuardar();
           actualizarContadorFueraDeZona();
-          ejecutarFiltrosLocales();
-          if (esModoAdmin) renderizarRadiografiaAgencias();
+          ejecutarFiltrosLocales(false);
+          if (esModoAdmin && pestanaAdminActual === "RADIOGRAFIA") renderizarRadiografiaAgencias();
           setTimeout(ocultarToast, 3200);
         }).guardarCambios(cambios, usuarioActivo);
     }
@@ -2864,27 +3025,26 @@
           "Gestionado Por"
         ]];
 
-        clientesCargados.forEach((c, i) => {
-          const tr = document.getElementById(`fila_${i}`);
-          if (!tr || tr.style.display !== "none") {
-            filas.push([
-              c.empresa || "",
-              c.rif || "",
-              c.contacto || "",
-              c.telefono || "",
-              c.email || "",
-              c.agencia || "",
-              c.region || "",
-              c.estatus || "",
-              c.fechaEnvio || "",
-              c.comentarios || "",
-              c.estadoHubspot || "",
-              c.fechaActualizacion || "",
-              c.fueraDeZona || "",
-              c.fechaGestionAgencia || "",
-              c.gestionadoPor || ""
-            ]);
-          }
+        indicesFiltrados.forEach(idx => {
+          const c = clientesCargados[idx];
+          if (!c) return;
+          filas.push([
+            c.empresa || "",
+            c.rif || "",
+            c.contacto || "",
+            c.telefono || "",
+            c.email || "",
+            c.agencia || "",
+            c.region || "",
+            c.estatus || "",
+            c.fechaEnvio || "",
+            c.comentarios || "",
+            c.estadoHubspot || "",
+            c.fechaActualizacion || "",
+            c.fueraDeZona || "",
+            c.fechaGestionAgencia || "",
+            c.gestionadoPor || ""
+          ]);
         });
 
         const wb = XLSX.utils.book_new();
