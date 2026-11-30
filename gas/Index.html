@@ -1426,12 +1426,29 @@
         .trim();
     }
 
-    function recomponerComentarioConEtiquetas(textoRaw, fueraDeZonaSi, planillaPendienteBool) {
-      const base = extraerTextoBaseSinEtiquetas(textoRaw);
-      let prefijos = "";
-      if (fueraDeZonaSi === "SI") prefijos += "[FUERA DE ZONA] ";
-      if (planillaPendienteBool) prefijos += "[CUENTA APERTURADA - PLANILLA PENDIENTE] ";
-      return (prefijos + base).trim();
+    function obtenerPlaceholderComentario(fueraDeZonaSi, planillaPendienteBool) {
+      if (fueraDeZonaSi === "SI" && planillaPendienteBool) {
+        return "Obligatorio: Indique cuál es la agencia BNC más cercana y el detalle/fecha de la cuenta activa...";
+      }
+      if (fueraDeZonaSi === "SI") {
+        return "Obligatorio: Indique cuál es la agencia BNC más cercana o dirección del cliente...";
+      }
+      if (planillaPendienteBool) {
+        return "Obligatorio: Indique fecha de apertura o detalle de la cuenta activa / planilla pendiente...";
+      }
+      return "Escriba la observación de gestión...";
+    }
+
+    function esComentarioVagoFueraZona(txt) {
+      const limpio = String(txt || "").trim();
+      if (limpio.length < 5) return true;
+      return /^(fuera de zona|no pertenece( a esta agencia)?|otra agencia|otra zona|reubicar|cambio de agencia|no corresponde)\.?$/i.test(limpio);
+    }
+
+    function esComentarioVagoCuentaActiva(txt) {
+      const limpio = String(txt || "").trim();
+      if (limpio.length < 5) return true;
+      return /^(cuenta activa|cuenta aperturada|planilla pendiente|cuenta abierta|ya tiene cuenta|lista)\.?$/i.test(limpio);
     }
 
     function obtenerFechaHoyDMY() {
@@ -1922,8 +1939,14 @@
       });
 
       clientesCargados = dataOrdenada.map(c => {
-        const comLimpio = (c.comentarios || "").trim();
-        const tienePrefijoPlanilla = comLimpio.toUpperCase().includes("CUENTA APERTURADA - PLANILLA PENDIENTE");
+        const comRaw = (c.comentarios || "").trim();
+        const estLimpio = (c.estatus || "").trim();
+        const fecLimpia = (c.fechaEnvio || "").trim();
+        const estadoHsUpper = (c.estadoHubspot || "").trim().toUpperCase();
+        const fdzInicial = ((c.fueraDeZona || "").trim().toUpperCase() === "SI" || /\[FUERA DE ZONA\]/i.test(comRaw)) ? "SI" : "";
+        const comLimpio = extraerTextoBaseSinEtiquetas(comRaw);
+        const tienePlanillaPendiente = comRaw.toUpperCase().includes("CUENTA APERTURADA - PLANILLA PENDIENTE") ||
+          (estLimpio === "Lista" && !fecLimpia && comLimpio.length > 0 && estadoHsUpper !== "SINCRONIZADO DESDE HUBSPOT");
 
         const obj = {
           ...c,
@@ -1934,22 +1957,22 @@
           email: (c.email || "").trim(),
           agencia: (c.agencia || "").trim(),
           region: (c.region || "").trim(),
-          estatus: (c.estatus || "").trim(),
-          fechaEnvio: (c.fechaEnvio || "").trim(),
+          estatus: estLimpio,
+          fechaEnvio: fecLimpia,
           comentarios: comLimpio,
           agenciaOriginal: (c.agencia || "").trim(),
           regionOriginal: (c.region || "").trim(),
-          estatusOriginal: (c.estatus || "").trim(),
-          fechaOriginal: (c.fechaEnvio || "").trim(),
+          estatusOriginal: estLimpio,
+          fechaOriginal: fecLimpia,
           comentarioOriginal: comLimpio,
           estadoHubspot: (c.estadoHubspot || "").trim(),
           fechaActualizacion: (c.fechaActualizacion || "").trim(),
-          fueraDeZona: (c.fueraDeZona || "").trim().toUpperCase() === "SI" ? "SI" : "",
-          fueraDeZonaOriginal: (c.fueraDeZona || "").trim().toUpperCase() === "SI" ? "SI" : "",
+          fueraDeZona: fdzInicial,
+          fueraDeZonaOriginal: fdzInicial,
           fechaGestionAgencia: (c.fechaGestionAgencia || "").trim(),
           gestionadoPor: (c.gestionadoPor || "").trim(),
-          planillaPendiente: tienePrefijoPlanilla,
-          planillaPendienteOriginal: tienePrefijoPlanilla
+          planillaPendiente: tienePlanillaPendiente,
+          planillaPendienteOriginal: tienePlanillaPendiente
         };
         actualizarCacheCliente(obj);
         return obj;
@@ -2101,7 +2124,7 @@
           </label>
         </td>
         <td>
-          <textarea class="input-cell" id="comentarios_${index}" rows="2" placeholder="Escriba la observación de gestión..." oninput="validarEscrituraComentario(${index})">${escaparHtml(c.comentarios)}</textarea>
+          <textarea class="input-cell" id="comentarios_${index}" rows="2" placeholder="${escaparHtml(obtenerPlaceholderComentario(c.fueraDeZona, c.planillaPendiente))}" oninput="validarEscrituraComentario(${index})">${escaparHtml(c.comentarios)}</textarea>
         </td>
       </tr>`;
     }
@@ -2322,8 +2345,11 @@
       }
 
       if (txtArea) {
-        txtArea.value = recomponerComentarioConEtiquetas(txtArea.value, c.fueraDeZona, c.planillaPendiente);
-        c.comentarios = txtArea.value.trim();
+        const limpio = extraerTextoBaseSinEtiquetas(txtArea.value);
+        if (txtArea.value !== limpio) txtArea.value = limpio;
+        txtArea.placeholder = obtenerPlaceholderComentario(c.fueraDeZona, c.planillaPendiente);
+        c.comentarios = limpio;
+        if (marcado && !limpio) txtArea.focus();
       }
       evaluarCambioFila(index);
     }
@@ -2345,8 +2371,11 @@
       }
 
       if (txtArea) {
-        txtArea.value = recomponerComentarioConEtiquetas(txtArea.value, c.fueraDeZona, c.planillaPendiente);
-        c.comentarios = txtArea.value.trim();
+        const limpio = extraerTextoBaseSinEtiquetas(txtArea.value);
+        if (txtArea.value !== limpio) txtArea.value = limpio;
+        txtArea.placeholder = obtenerPlaceholderComentario(c.fueraDeZona, c.planillaPendiente);
+        c.comentarios = limpio;
+        if (marcado && !limpio) txtArea.focus();
       }
       actualizarContadorFueraDeZona();
       evaluarCambioFila(index);
@@ -2734,8 +2763,8 @@
         const fdz = c.fueraDeZona || "";
         const planillaPendiente = Boolean(c.planillaPendiente);
 
-        // Garantizar que las etiquetas operativas para el Bot nunca se pierdan si el check sigue activo
-        const comFinal = recomponerComentarioConEtiquetas(c.comentarios, fdz, planillaPendiente);
+        // Limpiar cualquier etiqueta automática antigua para guardar únicamente el comentario real escrito por la agencia
+        const comFinal = extraerTextoBaseSinEtiquetas(c.comentarios);
         c.comentarios = comFinal;
         const txtEl = document.getElementById(`comentarios_${i}`);
         if (txtEl && txtEl.value.trim() !== comFinal) txtEl.value = comFinal;
@@ -2767,11 +2796,12 @@
             return;
           }
 
-          const textoBaseActual = extraerTextoBaseSinEtiquetas(comFinal);
           const textoBaseOriginal = extraerTextoBaseSinEtiquetas(c.comentarioOriginal);
-          const escribioNotaReal = (textoBaseActual !== textoBaseOriginal) && (textoBaseActual.length > 0);
+          const escribioNotaReal = (comFinal !== textoBaseOriginal) && (comFinal.length > 0);
+          const faltaAgenciaCercana = (fdz === "SI") && (!escribioNotaReal || esComentarioVagoFueraZona(comFinal));
+          const faltaDetalleCuentaActiva = planillaPendiente && (!escribioNotaReal || esComentarioVagoCuentaActiva(comFinal));
 
-          if (!escribioNotaReal) {
+          if (!escribioNotaReal || faltaAgenciaCercana || faltaDetalleCuentaActiva) {
             const filaEl = asegurarFilaVisibleEnPantalla(i);
             const elComent = document.getElementById(`comentarios_${i}`);
             if (filaEl) filaEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -2780,14 +2810,14 @@
             let detalleExigencia = `Debe redactar una observación detallada de gestión para <strong>${escaparHtml(c.empresa)}</strong> antes de guardar.`;
 
             if (fdz === "SI" && planillaPendiente) {
-              detalleExigencia = `Ha marcado a <strong>${escaparHtml(c.empresa)}</strong> como <em>Fuera de Zona</em> y con <em>Cuenta Activa / Planilla Pendiente</em>. Además de las etiquetas automáticas, es obligatorio escribir en las observaciones <strong>cuál es la agencia más cercana</strong> y la <strong>fecha de apertura de la cuenta</strong>.`;
+              detalleExigencia = `Ha marcado a <strong>${escaparHtml(c.empresa)}</strong> como <em>No pertenece a esta agencia</em> y con <em>Cuenta activa / Planilla pendiente</em>. Es obligatorio escribir en las observaciones <strong>cuál es la agencia BNC más cercana</strong> y el <strong>detalle o fecha de apertura de la cuenta</strong>.`;
             } else if (fdz === "SI") {
-              detalleExigencia = `Ha indicado que <strong>${escaparHtml(c.empresa)}</strong> no pertenece a esta agencia. Además de la etiqueta automática <code>[FUERA DE ZONA]</code>, es obligatorio escribir en las observaciones <strong>cuál es la agencia más cercana o dirección del cliente</strong> para poder reubicarlo.`;
+              detalleExigencia = `Ha indicado que <strong>${escaparHtml(c.empresa)}</strong> no pertenece a esta agencia. Es obligatorio escribir en las observaciones <strong>cuál es la agencia BNC más cercana</strong> (o dirección exacta del cliente) para poder reubicarlo.`;
             } else if (planillaPendiente) {
-              detalleExigencia = `Ha marcado que <strong>${escaparHtml(c.empresa)}</strong> tiene <em>Cuenta activa / Planilla pendiente</em>. Además de la etiqueta automática, es obligatorio indicar en las observaciones la <strong>fecha de apertura de la cuenta</strong> o el detalle del caso.`;
+              detalleExigencia = `Ha marcado que <strong>${escaparHtml(c.empresa)}</strong> tiene <em>Cuenta activa / Planilla pendiente</em>. Es obligatorio indicar en las observaciones la <strong>fecha de apertura de la cuenta</strong> o el detalle específico del caso.`;
             }
 
-            mostrarAlertaModal(detalleExigencia, "Nota Adicional Obligatoria", elComent);
+            mostrarAlertaModal(detalleExigencia, "Observación Obligatoria", elComent);
             return;
           }
         }
