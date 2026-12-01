@@ -68,6 +68,9 @@ function doPost(e) {
       else if (fn === "verificarPinAdmin") data = verificarPinAdmin(args[0]);
       else if (fn === "obtenerDatosExportacionCompleta") data = obtenerDatosExportacionCompleta(args[0]);
       else if (fn === "depurarClientesListos") data = depurarClientesListos(args[0], args[1], args[2]);
+      else if (fn === "obtenerHistoricoBajasAdmin") data = obtenerHistoricoBajasAdmin(args[0], args[1]);
+      else if (fn === "restaurarClienteDesdeBajas") data = restaurarClienteDesdeBajas(args[0], args[1], args[2], args[3], args[4]);
+      else if (fn === "sanearBaseBajasYRezagados") data = sanearBaseBajasYRezagados(args[0], args[1]);
       else throw new Error("Función no reconocida: " + fn);
 
       return responderJSON({ status: "success", data: data });
@@ -347,10 +350,188 @@ function resolverFilaSegura(datos, numFilaSugerida, rifEsperado, empresaEsperada
 }
 
 /**
- * Elimina múltiples filas agrupando rangos contiguos en orden descendente.
- * Reduce drásticamente las llamadas a Google Sheets y evita timeouts en Vercel.
+ * Sanitiza valores antes de setValues() masivo para evitar que teléfonos con "+58..." o comentarios
+ * iniciados en "-" / "=" generen "#ERROR!" de fórmula o pierdan ceros a la izquierda ("0412...").
  */
-function eliminarFilasEnBloquesDescendentes(sheet, listaFilas) {
+function sanitizarCeldaSetValues(val) {
+  if (val === null || val === undefined) return "";
+  if (val instanceof Date) return val;
+  if (typeof val === "number" || typeof val === "boolean") return val;
+  const s = String(val);
+  if (!s) return "";
+  if (/^[=+\-@]/.test(s) || /^0\d+$/.test(s)) {
+    return "'" + s;
+  }
+  return s;
+}
+
+function normalizarAnchoMatriz(matriz, numCols) {
+  const salida = new Array(matriz.length);
+  for (let i = 0; i < matriz.length; i++) {
+    const filaOrig = matriz[i] || [];
+    const filaNueva = new Array(numCols);
+    for (let c = 0; c < numCols; c++) {
+      filaNueva[c] = (i === 0)
+        ? (filaOrig[c] !== undefined && filaOrig[c] !== null ? filaOrig[c] : "")
+        : sanitizarCeldaSetValues(filaOrig[c]);
+    }
+    salida[i] = filaNueva;
+  }
+  return salida;
+}
+
+/**
+ * Reescribe una hoja completa de forma atómica y ultrarrápida (< 1s incluso con 6,000 filas),
+ * rompiendo celdas combinadas si existieran y limpiando/recortando filas sobrantes al final.
+ */
+function escribirMatrizCompactaEnHoja(sheet, matrizLimpiada, numCols) {
+  if (!matrizLimpiada || matrizLimpiada.length === 0) return;
+
+  const totalFilasNuevas = matrizLimpiada.length;
+  if (sheet.getMaxColumns() < numCols) {
+    sheet.insertColumnsAfter(sheet.getMaxColumns(), numCols - sheet.getMaxColumns());
+  }
+  if (sheet.getMaxRows() < totalFilasNuevas) {
+    sheet.insertRowsAfter(sheet.getMaxRows(), totalFilasNuevas - sheet.getMaxColumns() < 0 ? totalFilasNuevas - sheet.getMaxRows() : totalFilasNuevas - sheet.getMaxRows());
+  }
+
+  try {
+    sheet.getDataRange().breakApart();
+  } catch (e) {}
+
+  const ultimaFilaAntes = sheet.getLastRow();
+  const matrizSegura = normalizarAnchoMatriz(matrizLimpiada, numCols);
+  sheet.getRange(1, 1, totalFilasNuevas, numCols).setValues(matrizSegura);
+
+  if (ultimaFilaAntes > totalFilasNuevas) {
+    sheet.getRange(
+      totalFilasNuevas + 1,
+      1,
+      ultimaFilaAntes - totalFilasNuevas,
+      sheet.getMaxColumns()
+    ).clearContent();
+  }
+
+  const filasCongeladas = sheet.getFrozenRows() || 1;
+  const minFilasDejar = Math.max(totalFilasNuevas, filasCongeladas + 1);
+  const maxFilasActual = sheet.getMaxRows();
+  if (maxFilasActual > minFilasDejar) {
+    try {
+      sheet.deleteRows(minFilasDejar + 1, maxFilasActual - minFilasDejar);
+    } catch (e) {}
+  }
+}
+
+/**
+ * Genera la clave canónica de identidad de un cliente para evitar duplicados en Historico_Bajas.
+ */
+function claveIdentidadCliente(empresa, rif) {
+  const rifNorm = limpiarRifCruce(rif);
+  if (rifNorm) return "RIF:" + rifNorm;
+  const empNorm = normalizarNombreEmpresaCruce(empresa) || normalizarTextoComparacion(empresa);
+  return empNorm ? ("EMP:" + empNorm) : "";
+}
+
+/**
+ * Fusiona dos registros de 16 columnas de Historico_Bajas del mismo cliente,
+ * preservando datos no vacíos previos y actualizando la traza más reciente.
+ */
+function fusionarFilasBaja16(filaPrevia, filaNueva) {
+  const prev = (filaPrevia || []).slice(0, 16);
+  while (prev.length < 16) prev.push("");
+  const nuev = (filaNueva || []).slice(0, 16);
+  while (nuev.length < 16) nuev.push("");
+
+  const resultado = new Array(16);
+  for (let c = 0; c < 16; c++) {
+    const valNuevo = String(nuev[c] !== undefined && nuev[c] !== null ? nuev[c] : "").trim();
+    const valPrevio = String(prev[c] !== undefined && prev[c] !== null ? prev[c] : "").trim();
+
+    if (c === 9) {
+      // Preservar comentario previo si el nuevo es "CLIENTE DESISTIDO" y antes había observación de agencia
+      if (valNuevo.toUpperCase() === "CLIENTE DESISTIDO" && valPrevio && !valPrevio.toUpperCase().includes("DESISTIDO")) {
+        resultado[c] = `CLIENTE DESISTIDO | ${valPrevio}`;
+      } else {
+        resultado[c] = valNuevo ? nuev[c] : prev[c];
+      }
+    } else {
+      resultado[c] = valNuevo ? nuev[c] : prev[c];
+    }
+  }
+  return resultado;
+}
+
+/**
+ * Guarda o actualiza registros en Historico_Bajas garantizando CERO duplicados por RIF / Empresa.
+ */
+function guardarEnHistoricoBajasSinDuplicar(sheetBajas, filasValoresBajas) {
+  if (!filasValoresBajas || filasValoresBajas.length === 0) {
+    return { insertados: 0, actualizadosExistentes: 0 };
+  }
+
+  const datosBajas = sheetBajas.getDataRange().getValues();
+  const mapaIndicePorClave = new Map();
+
+  for (let j = 1; j < datosBajas.length; j++) {
+    const clave = claveIdentidadCliente(datosBajas[j][0], datosBajas[j][1]);
+    if (clave && !mapaIndicePorClave.has(clave)) {
+      mapaIndicePorClave.set(clave, j);
+    }
+  }
+
+  const nuevasUnicas = [];
+  let huboFusionEnExistentes = false;
+  let actualizadosExistentes = 0;
+
+  for (let k = 0; k < filasValoresBajas.length; k++) {
+    const fila16 = filasValoresBajas[k].slice(0, 16);
+    while (fila16.length < 16) fila16.push("");
+
+    const clave = claveIdentidadCliente(fila16[0], fila16[1]);
+    if (clave && mapaIndicePorClave.has(clave)) {
+      const idx = mapaIndicePorClave.get(clave);
+      if (idx < datosBajas.length) {
+        datosBajas[idx] = fusionarFilasBaja16(datosBajas[idx], fila16);
+        huboFusionEnExistentes = true;
+      } else {
+        const idxNueva = idx - datosBajas.length;
+        nuevasUnicas[idxNueva] = fusionarFilasBaja16(nuevasUnicas[idxNueva], fila16);
+      }
+      actualizadosExistentes++;
+    } else {
+      if (clave) {
+        mapaIndicePorClave.set(clave, datosBajas.length + nuevasUnicas.length);
+      }
+      nuevasUnicas.push(fila16);
+    }
+  }
+
+  if (huboFusionEnExistentes) {
+    const matrizTotal = datosBajas.concat(nuevasUnicas);
+    escribirMatrizCompactaEnHoja(sheetBajas, matrizTotal, 16);
+  } else if (nuevasUnicas.length > 0) {
+    const ultimaFila = sheetBajas.getLastRow();
+    const filaDestinoFin = ultimaFila + nuevasUnicas.length;
+    if (sheetBajas.getMaxRows() < filaDestinoFin) {
+      sheetBajas.insertRowsAfter(sheetBajas.getMaxRows(), filaDestinoFin - sheetBajas.getMaxRows());
+    }
+    const bloqueSeguro = nuevasUnicas.map(f => f.map(sanitizarCeldaSetValues));
+    sheetBajas.getRange(ultimaFila + 1, 1, bloqueSeguro.length, 16).setValues(bloqueSeguro);
+  }
+
+  return {
+    insertados: nuevasUnicas.length,
+    actualizadosExistentes: actualizadosExistentes
+  };
+}
+
+/**
+ * Elimina filas de forma segura:
+ * - Si son <= 3 filas (ej. papelera individual), intenta borrado puntual rápido descombinando celdas.
+ * - Si son > 3 filas (ej. Depurar Casos Listos o Bot Desistidos sobre 5,600+ filas) o si Google Sheets
+ *   rechaza deleteRows por celdas combinadas, compacta la matriz en memoria en < 1 segundo sin timeouts.
+ */
+function eliminarFilasEnBloquesDescendentes(sheet, listaFilas, datosPreleidosOpcional) {
   if (!listaFilas || listaFilas.length === 0) return;
 
   const unicasOrdenadas = Array.from(new Set(listaFilas.map(Number).filter(n => n > 1)))
@@ -358,25 +539,47 @@ function eliminarFilasEnBloquesDescendentes(sheet, listaFilas) {
 
   if (unicasOrdenadas.length === 0) return;
 
-  // Evitar error de Google Sheets si la fila 1 está inmovilizada y se borran todas las filas restantes
-  const filasCongeladas = sheet.getFrozenRows() || 1;
-  const maxFilasActual = sheet.getMaxRows();
-  if (maxFilasActual - filasCongeladas - unicasOrdenadas.length < 1) {
-    sheet.insertRowAfter(maxFilasActual);
+  if (unicasOrdenadas.length <= 3) {
+    try {
+      const filasCongeladas = sheet.getFrozenRows() || 1;
+      const maxFilasActual = sheet.getMaxRows();
+      if (maxFilasActual - filasCongeladas - unicasOrdenadas.length < 1) {
+        sheet.insertRowAfter(maxFilasActual);
+      }
+
+      let i = 0;
+      while (i < unicasOrdenadas.length) {
+        let finBloque = unicasOrdenadas[i];
+        let inicioBloque = finBloque;
+        while (i + 1 < unicasOrdenadas.length && unicasOrdenadas[i + 1] === inicioBloque - 1) {
+          inicioBloque = unicasOrdenadas[i + 1];
+          i++;
+        }
+        const cantidad = finBloque - inicioBloque + 1;
+        try {
+          sheet.getRange(inicioBloque, 1, cantidad, sheet.getMaxColumns()).breakApart();
+        } catch (e) {}
+        sheet.deleteRows(inicioBloque, cantidad);
+        i++;
+      }
+      return;
+    } catch (errDeletePuntual) {
+      // Si falló por celdas combinadas adyacentes o filtros, caer al compactador atómico en memoria
+    }
   }
 
-  let i = 0;
-  while (i < unicasOrdenadas.length) {
-    let finBloque = unicasOrdenadas[i];
-    let inicioBloque = finBloque;
-    while (i + 1 < unicasOrdenadas.length && unicasOrdenadas[i + 1] === inicioBloque - 1) {
-      inicioBloque = unicasOrdenadas[i + 1];
-      i++;
+  const datosBase = datosPreleidosOpcional || sheet.getDataRange().getValues();
+  const numCols = Math.max(15, (datosBase[0] || []).length);
+  const setEliminar = new Set(unicasOrdenadas);
+  const matrizFiltrada = [];
+
+  for (let r = 0; r < datosBase.length; r++) {
+    if (r === 0 || !setEliminar.has(r + 1)) {
+      matrizFiltrada.push(datosBase[r]);
     }
-    const cantidad = finBloque - inicioBloque + 1;
-    sheet.deleteRows(inicioBloque, cantidad);
-    i++;
   }
+
+  escribirMatrizCompactaEnHoja(sheet, matrizFiltrada, numCols);
 }
 
 /**
@@ -863,9 +1066,8 @@ function apiReportarResultados(resultados) {
 
     if (filasValoresBajas.length > 0) {
       const sheetBajas = obtenerHojaBajas();
-      const ultimaBaja = sheetBajas.getLastRow();
-      sheetBajas.getRange(ultimaBaja + 1, 1, filasValoresBajas.length, 16).setValues(filasValoresBajas);
-      eliminarFilasEnBloquesDescendentes(sheet, filasParaBaja);
+      guardarEnHistoricoBajasSinDuplicar(sheetBajas, filasValoresBajas);
+      eliminarFilasEnBloquesDescendentes(sheet, filasParaBaja, datos);
     }
 
     SpreadsheetApp.flush();
@@ -1050,9 +1252,8 @@ function apiDesistirPorCruce(clientesDesistidos) {
 
     if (filasValoresBajas.length > 0) {
       const sheetBajas = obtenerHojaBajas();
-      const ultimaBaja = sheetBajas.getLastRow();
-      sheetBajas.getRange(ultimaBaja + 1, 1, filasValoresBajas.length, 16).setValues(filasValoresBajas);
-      eliminarFilasEnBloquesDescendentes(sheet, filasParaBaja);
+      guardarEnHistoricoBajasSinDuplicar(sheetBajas, filasValoresBajas);
+      eliminarFilasEnBloquesDescendentes(sheet, filasParaBaja, datos);
       SpreadsheetApp.flush();
     }
 
@@ -1327,8 +1528,8 @@ function eliminarClienteFila(numFila, nombreEmpresa, rifEmpresa, usuarioAccion, 
     const sheetBajas = obtenerHojaBajas();
     const filaArchivada = construirFilaBaja(datos[filaReal - 1], marcaBaja, responsable);
 
-    sheetBajas.appendRow(filaArchivada);
-    sheet.deleteRow(filaReal);
+    guardarEnHistoricoBajasSinDuplicar(sheetBajas, [filaArchivada]);
+    eliminarFilasEnBloquesDescendentes(sheet, [filaReal], datos);
     SpreadsheetApp.flush();
 
     return {
@@ -1398,24 +1599,311 @@ function depurarClientesListos(regionesSeleccionadas, usuarioAccion, pinAdmin) {
       };
     }
 
-    // 1. Guardar en bloque en Historico_Bajas (16 columnas)
+    // 1. Guardar en Historico_Bajas sin duplicar (16 columnas)
     const filasValores = filasParaArchivar.map(item => item.valores);
-    const ultimaFilaBajas = sheetBajas.getLastRow();
-    sheetBajas.getRange(ultimaFilaBajas + 1, 1, filasValores.length, 16).setValues(filasValores);
+    const resBajas = guardarEnHistoricoBajasSinDuplicar(sheetBajas, filasValores);
 
-    // 2. Eliminar de la hoja activa agrupando bloques contiguos en orden descendente
+    // 2. Compactar hoja activa en bloque en < 1 segundo (inmune a celdas combinadas y timeouts)
     const indicesEliminar = filasParaArchivar.map(item => item.numFila);
-    eliminarFilasEnBloquesDescendentes(sheet, indicesEliminar);
+    eliminarFilasEnBloquesDescendentes(sheet, indicesEliminar, datos);
 
     SpreadsheetApp.flush();
 
     return {
       exito: true,
       archivados: filasParaArchivar.length,
+      nuevosEnHistorico: resBajas.insertados,
+      actualizadosEnHistorico: resBajas.actualizadosExistentes,
       mensaje: `Se depuraron y archivaron exitosamente ${filasParaArchivar.length} cliente(s) en Historico_Bajas (Ejecutado por: ${responsable}).`
     };
   } catch (error) {
     throw new Error("Error al depurar clientes: " + error.message);
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function clasificarMotivoBaja(estatusRaw, estadoHubspotRaw, comentariosRaw, actorRaw) {
+  const est = normalizarClaveSinAcentos(estatusRaw);
+  const hs = normalizarClaveSinAcentos(estadoHubspotRaw);
+  const com = normalizarClaveSinAcentos(comentariosRaw);
+  const act = normalizarClaveSinAcentos(actorRaw);
+
+  if (hs.includes("DESISTIDO") || com.includes("DESISTIDO") || act.includes("DESISTIDO")) {
+    return "DESISTIDO";
+  }
+  if (est.includes("LISTA") || est === "LISTO") {
+    return "LISTA_COMPLETADA";
+  }
+  if (est.includes("NO PROCEDE")) {
+    return "NO_PROCEDE";
+  }
+  if (est.includes("ILOCALIZABLE")) {
+    return "ILOCALIZABLE";
+  }
+  return "BAJA_MANUAL";
+}
+
+/**
+ * Devuelve todos los registros de Historico_Bajas filtrados por las regiones del Supervisor,
+ * ordenados del más reciente al más antiguo para consulta, búsqueda y auditoría.
+ */
+function obtenerHistoricoBajasAdmin(regionesSeleccionadas, pinAdmin) {
+  exigirPinAdmin(pinAdmin);
+
+  const sheetBajas = obtenerHojaBajas();
+  const datosBajas = sheetBajas.getDataRange().getValues();
+  const tz = Session.getScriptTimeZone() || "America/Caracas";
+  const todas = !regionesSeleccionadas || regionesSeleccionadas.includes("TODAS");
+  const setRegiones = todas ? null : new Set(regionesSeleccionadas);
+  const resultado = [];
+
+  for (let j = datosBajas.length - 1; j >= 1; j--) {
+    const fb = datosBajas[j];
+    const empresa = String(fb[0] || "").trim();
+    const region = String(fb[6] || "").trim();
+    if (!empresa || esFilaEncabezadoOVacia(empresa, region)) continue;
+    if (!todas && region && !setRegiones.has(region)) continue;
+
+    const estatus = String(fb[7] || "").trim();
+    const comentarios = String(fb[9] || "").trim();
+    const estadoHubspot = String(fb[10] || "").trim();
+    const gestionadoPor = String(fb[15] || "").trim();
+
+    resultado.push({
+      numFilaBaja: j + 1,
+      empresa: empresa,
+      rif: String(fb[1] || "").trim(),
+      contacto: String(fb[2] || "").trim(),
+      telefono: String(fb[3] || "").trim(),
+      email: String(fb[4] || "").trim(),
+      agencia: String(fb[5] || "").trim(),
+      region: region,
+      estatus: estatus,
+      fechaEnvio: formatearFechaRapidaInput(fb[8], tz),
+      comentarios: comentarios,
+      estadoHubspot: estadoHubspot,
+      fechaActualizacion: formatearFechaRapidaTexto(fb[11], tz),
+      fueraDeZona: String(fb[12] || "").trim(),
+      fechaGestionAgencia: formatearFechaRapidaTexto(fb[13], tz),
+      fechaBaja: formatearFechaRapidaTexto(fb[14], tz),
+      gestionadoPor: gestionadoPor,
+      motivoBaja: clasificarMotivoBaja(estatus, estadoHubspot, comentarios, gestionadoPor)
+    });
+  }
+
+  return resultado;
+}
+
+/**
+ * Restaura un cliente desde Historico_Bajas de vuelta a BD_ClientesCashea (solo Supervisor),
+ * evitando duplicarlo si ya existía en la cartera activa.
+ */
+function restaurarClienteDesdeBajas(numFilaBaja, rifCliente, nombreEmpresa, usuarioAccion, pinAdmin) {
+  exigirPinAdmin(pinAdmin);
+  const responsable = limpiarNombrePersona(usuarioAccion) || "Supervisor";
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+
+  try {
+    const sheetActiva = obtenerHojaBD();
+    asegurarColumnas(sheetActiva);
+    const sheetBajas = obtenerHojaBajas();
+
+    const datosBajas = sheetBajas.getDataRange().getValues();
+    const filaRealBaja = resolverFilaSegura(datosBajas, numFilaBaja, rifCliente, nombreEmpresa);
+    if (filaRealBaja <= 1 || filaRealBaja > datosBajas.length) {
+      throw new Error(`El registro "${nombreEmpresa || rifCliente || ""}" ya no se encuentra en Historico_Bajas.`);
+    }
+
+    const fb = datosBajas[filaRealBaja - 1];
+    const empresa = String(fb[0] || "").trim();
+    const rif = String(fb[1] || "").trim();
+    const claveRestaurar = claveIdentidadCliente(empresa, rif);
+    const ahora = obtenerMarcaTemporalActual();
+
+    const datosActivos = sheetActiva.getDataRange().getValues();
+    let yaExisteEnActiva = false;
+    for (let i = 1; i < datosActivos.length; i++) {
+      if (claveRestaurar && claveIdentidadCliente(datosActivos[i][0], datosActivos[i][1]) === claveRestaurar) {
+        yaExisteEnActiva = true;
+        break;
+      }
+    }
+
+    if (!yaExisteEnActiva) {
+      const estatusOrig = String(fb[7] || "").trim();
+      let comentarioRestaurado = String(fb[9] || "").trim();
+      if (comentarioRestaurado.toUpperCase() === "CLIENTE DESISTIDO") {
+        comentarioRestaurado = `Restaurado desde Histórico por ${responsable}`;
+      } else if (comentarioRestaurado.toUpperCase().startsWith("CLIENTE DESISTIDO | ")) {
+        comentarioRestaurado = comentarioRestaurado.substring("CLIENTE DESISTIDO | ".length).trim();
+      }
+
+      let estadoHsRestaurado = String(fb[10] || "").trim();
+      if (estadoHsRestaurado.toUpperCase().includes("DESISTIDO")) {
+        estadoHsRestaurado = esEstatusGestionadoValido(estatusOrig) ? "POR ACTUALIZAR" : "";
+      }
+
+      const filaActiva15 = [
+        empresa,
+        rif,
+        fb[2] || "",
+        fb[3] || "",
+        fb[4] || "",
+        fb[5] || "",
+        fb[6] || "",
+        estatusOrig,
+        fb[8] || "",
+        comentarioRestaurado,
+        estadoHsRestaurado,
+        fb[11] || "",
+        fb[12] || "",
+        ahora,
+        responsable
+      ].map(sanitizarCeldaSetValues);
+
+      sheetActiva.appendRow(filaActiva15);
+    }
+
+    eliminarFilasEnBloquesDescendentes(sheetBajas, [filaRealBaja], datosBajas);
+    SpreadsheetApp.flush();
+
+    return {
+      exito: true,
+      yaEstabaActivo: yaExisteEnActiva,
+      mensaje: yaExisteEnActiva
+        ? `El cliente "${empresa}" ya se encontraba en la Cartera Activa; se retiró el registro sobrante del histórico.`
+        : `Cliente "${empresa}" restaurado exitosamente a la Cartera Activa por ${responsable}.`
+    };
+  } catch (error) {
+    throw new Error("Error al restaurar cliente: " + error.message);
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/**
+ * Sanea de forma atómica ambas hojas:
+ * 1) Elimina duplicados en Historico_Bajas conservando toda la información útil y la fecha más reciente.
+ * 2) Retira de BD_ClientesCashea cualquier cliente que ya figure dado de baja en Historico_Bajas
+ *    (como los Listos o Desistidos cuyo borrado previo se interrumpió) más cualquier Lista elegible.
+ */
+function sanearBaseBajasYRezagados(usuarioAccion, pinAdmin) {
+  exigirPinAdmin(pinAdmin);
+  const responsable = limpiarNombrePersona(usuarioAccion) || "Supervisor";
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+
+  try {
+    const sheetActiva = obtenerHojaBD();
+    asegurarColumnas(sheetActiva);
+    const sheetBajas = obtenerHojaBajas();
+    const tz = Session.getScriptTimeZone() || "America/Caracas";
+    const marcaTiempo = obtenerMarcaTemporalActual();
+
+    const datosBajas = sheetBajas.getDataRange().getValues();
+    const encabezadoBajas = (datosBajas[0] && datosBajas[0].length >= 16)
+      ? datosBajas[0].slice(0, 16)
+      : [
+          "Nombre de la Empresa", "RIF", "Contacto", "Teléfono", "Email",
+          "Agencia BNC", "Región BNC", "Estatus de Gestión", "Fecha Envío Planillas",
+          "Comentarios u Observaciones", "Estado en HubSpot", "Fecha de Actualización",
+          "Fuera de Zona", "Fecha Gestión Agencia", "Fecha de Baja / Archivo",
+          "Gestionado / Archivado Por"
+        ];
+
+    const mapaBajasUnicas = new Map();
+    const listaBajasUnicas = [];
+    let duplicadosBajasEliminados = 0;
+
+    for (let j = 1; j < datosBajas.length; j++) {
+      const fb = datosBajas[j];
+      const emp = String(fb[0] || "").trim();
+      const reg = String(fb[6] || "").trim();
+      if (!emp || esFilaEncabezadoOVacia(emp, reg)) continue;
+
+      const fila16 = fb.slice(0, 16);
+      while (fila16.length < 16) fila16.push("");
+
+      const clave = claveIdentidadCliente(emp, fila16[1]);
+      if (clave && mapaBajasUnicas.has(clave)) {
+        const idxUnico = mapaBajasUnicas.get(clave);
+        listaBajasUnicas[idxUnico] = fusionarFilasBaja16(listaBajasUnicas[idxUnico], fila16);
+        duplicadosBajasEliminados++;
+      } else {
+        if (clave) mapaBajasUnicas.set(clave, listaBajasUnicas.length);
+        listaBajasUnicas.push(fila16);
+      }
+    }
+
+    const datosActivos = sheetActiva.getDataRange().getValues();
+    const filasActivasConservar = [datosActivos[0]];
+    let rezagadosRetirados = 0;
+    let nuevosListosArchivados = 0;
+
+    for (let i = 1; i < datosActivos.length; i++) {
+      const fila = datosActivos[i];
+      const emp = String(fila[0] || "").trim();
+      const reg = String(fila[6] || "").trim();
+      if (!emp || esFilaEncabezadoOVacia(emp, reg)) continue;
+
+      const clave = claveIdentidadCliente(emp, fila[1]);
+
+      if (clave && mapaBajasUnicas.has(clave)) {
+        // Ya estaba en Historico_Bajas (rezagado por corte previo de deleteRows): enriquecer datos vacíos sin pisar motivo de baja
+        const idxBaja = mapaBajasUnicas.get(clave);
+        const bajaExistente = listaBajasUnicas[idxBaja];
+        const respaldoDesdeActiva = construirFilaBaja(
+          fila,
+          bajaExistente[14] || marcaTiempo,
+          bajaExistente[15] || responsable
+        );
+        // Preservar prioridad de los campos de baja ya registrados en Historico_Bajas
+        listaBajasUnicas[idxBaja] = fusionarFilasBaja16(respaldoDesdeActiva, bajaExistente);
+        rezagadosRetirados++;
+        continue;
+      }
+
+      const estatus = String(fila[7] || "").trim().toLowerCase();
+      const fechaEnvioStr = formatearFechaRapidaInput(fila[8], tz);
+      const estadoHubspot = String(fila[10] || "").trim().toUpperCase();
+      const esLista = estatus.includes("lista");
+      const tieneFechaEnvio = Boolean(fechaEnvioStr && fechaEnvioStr !== "--");
+      const esHubspotValido = estadoHubspot !== "POR ACTUALIZAR" && (
+        estadoHubspot.includes("ACTUALIZADO") ||
+        estadoHubspot.includes("AVANZADO") ||
+        estadoHubspot.includes("SINCRONIZADO")
+      );
+
+      if (esLista && tieneFechaEnvio && esHubspotValido) {
+        const nuevaBaja16 = construirFilaBaja(fila, marcaTiempo, responsable);
+        if (clave) mapaBajasUnicas.set(clave, listaBajasUnicas.length);
+        listaBajasUnicas.push(nuevaBaja16);
+        nuevosListosArchivados++;
+        continue;
+      }
+
+      filasActivasConservar.push(fila);
+    }
+
+    escribirMatrizCompactaEnHoja(sheetBajas, [encabezadoBajas].concat(listaBajasUnicas), 16);
+    escribirMatrizCompactaEnHoja(sheetActiva, filasActivasConservar, 15);
+    SpreadsheetApp.flush();
+
+    return {
+      exito: true,
+      duplicadosBajasEliminados: duplicadosBajasEliminados,
+      rezagadosActivaRetirados: rezagadosRetirados,
+      nuevosListosArchivados: nuevosListosArchivados,
+      totalActivaFinal: filasActivasConservar.length - 1,
+      totalBajasUnicasFinal: listaBajasUnicas.length,
+      mensaje: `Saneamiento completado: ${duplicadosBajasEliminados} duplicado(s) eliminado(s) en Historico_Bajas (${listaBajasUnicas.length} únicos) y ${rezagadosRetirados + nuevosListosArchivados} registro(s) retirado(s) de Cartera Activa (${filasActivasConservar.length - 1} activos restantes).`
+    };
+  } catch (error) {
+    throw new Error("Error al sanear las hojas: " + error.message);
   } finally {
     lock.releaseLock();
   }

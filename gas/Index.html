@@ -139,6 +139,11 @@
     }
     .tab-btn svg { width: 15px; height: 15px; stroke: currentColor; fill: none; stroke-width: 2; }
     .tab-btn.active { background: var(--primary); color: #FFFFFF; border-color: var(--primary); }
+    .tab-count-badge {
+      background: #E2E8F0; color: #334155; font-size: 0.68rem; font-weight: 700;
+      padding: 1px 7px; border-radius: 10px; line-height: 1.3;
+    }
+    .tab-btn.active .tab-count-badge { background: rgba(255,255,255,0.22); color: #FFFFFF; }
     .admin-tools { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 
     main { padding: 14px 22px; width: 100%; max-width: 1640px; margin: 0 auto; }
@@ -146,12 +151,63 @@
     .kpi-grid {
       display: grid; grid-template-columns: repeat(7, 1fr); gap: 10px; margin-bottom: 12px;
     }
+    .kpi-grid-bajas {
+      display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-bottom: 12px;
+    }
     @media (max-width: 1200px) {
-      .kpi-grid { grid-template-columns: repeat(4, 1fr); }
+      .kpi-grid, .kpi-grid-bajas { grid-template-columns: repeat(4, 1fr); }
     }
     @media (max-width: 768px) {
-      .kpi-grid { grid-template-columns: repeat(2, 1fr); }
+      .kpi-grid, .kpi-grid-bajas { grid-template-columns: repeat(2, 1fr); }
     }
+
+    .baja-motivo-pill {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 3px 8px; border-radius: 5px; font-size: 0.72rem; font-weight: 700; width: fit-content;
+    }
+    .motivo-lista { background: #DCFCE7; color: #15803D; border: 1px solid #86EFAC; }
+    .motivo-desistido { background: #FFE4E6; color: #BE123C; border: 1px solid #FDA4AF; }
+    .motivo-noprocede { background: #FEE2E2; color: #B91C1C; border: 1px solid #FCA5A5; }
+    .motivo-ilocalizable { background: #FEF3C7; color: #B45309; border: 1px solid #FCD34D; }
+    .motivo-manual { background: #F1F5F9; color: #334155; border: 1px solid #CBD5E1; }
+
+    .baja-comment-box {
+      background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 6px;
+      padding: 6px 8px; font-size: 0.76rem; color: #334155; line-height: 1.4;
+      max-height: 82px; overflow-y: auto; white-space: pre-wrap; word-break: break-word;
+    }
+    .baja-date-tag {
+      display: inline-flex; align-items: center; gap: 5px;
+      background: #F1F5F9; border: 1px solid #CBD5E1; color: #0F172A;
+      padding: 3px 8px; border-radius: 5px; font-size: 0.72rem; font-weight: 700; width: fit-content;
+    }
+    .baja-date-tag svg { width: 12px; height: 12px; stroke: var(--primary); fill: none; stroke-width: 2; }
+    .baja-actions-row { display: flex; gap: 5px; margin-top: 6px; flex-wrap: wrap; }
+    button.btn-mini-outline {
+      height: 26px; padding: 0 9px; font-size: 0.72rem; font-weight: 600;
+      background: #FFFFFF; color: var(--primary); border: 1px solid #CBD5E1; border-radius: 5px;
+    }
+    button.btn-mini-outline:hover { background: #EFF6FF; border-color: #93C5FD; filter: none; }
+    button.btn-mini-restore {
+      height: 26px; padding: 0 9px; font-size: 0.72rem; font-weight: 700;
+      background: #ECFDF5; color: #047857; border: 1px solid #6EE7B7; border-radius: 5px;
+    }
+    button.btn-mini-restore:hover { background: #D1FAE5; border-color: #34D399; filter: none; }
+    button.btn-mini-restore svg, button.btn-mini-outline svg { width: 12px; height: 12px; stroke-width: 2.1; }
+
+    .baja-filter-select, .baja-filter-date {
+      height: 34px; padding: 4px 10px; border: 1px solid var(--border); border-radius: var(--radius);
+      background: #F8FAFC; color: var(--text); font-size: 0.78rem; font-weight: 600; outline: none; cursor: pointer;
+    }
+    .baja-filter-select:focus, .baja-filter-date:focus { border-color: var(--primary); background: #FFFFFF; }
+    .detalle-baja-grid {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; font-size: 0.8rem;
+    }
+    .detalle-baja-item {
+      background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 7px; padding: 8px 10px;
+    }
+    .detalle-baja-item .lbl { font-size: 0.68rem; text-transform: uppercase; color: #64748B; font-weight: 700; display: block; margin-bottom: 2px; }
+    .detalle-baja-item .val { font-weight: 600; color: #0F172A; word-break: break-word; }
     .kpi-card {
       background: var(--surface); border-radius: var(--radius); padding: 11px 13px;
       border: 1px solid var(--border); border-left: 4px solid var(--primary);
@@ -758,6 +814,39 @@
     </div>
   </div>
 
+  <!-- MODAL 6: Ficha de Detalle e Historial de Baja -->
+  <div id="modalDetalleBaja" class="modal-overlay" style="display: none;">
+    <div class="modal-card" style="border-top: 4px solid var(--primary); max-width: 580px;">
+      <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; margin-bottom: 8px;">
+        <div>
+          <span style="font-size: 0.68rem; font-weight: 700; text-transform: uppercase; color: #64748B;">Expediente en Histórico de Bajas</span>
+          <h2 id="detBajaEmpresa" style="color: var(--primary); margin: 2px 0 0 0; font-size: 1.08rem;"></h2>
+        </div>
+        <span id="detBajaMotivoBadge"></span>
+      </div>
+      <div id="detBajaContenido"></div>
+      <div style="display: flex; gap: 8px; margin-top: 16px; justify-content: flex-end;">
+        <button type="button" id="btnRestaurarDesdeFicha" class="btn-mini-restore" style="height: 36px; padding: 0 14px; font-size: 0.8rem;">
+          <svg viewBox="0 0 24 24"><polyline points="1 4 1 10 7 10"></polyline><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path></svg>
+          Restaurar a Cartera Activa
+        </button>
+        <button type="button" class="btn-save" style="background: var(--primary);" onclick="document.getElementById('modalDetalleBaja').style.display='none'">Cerrar Ficha</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 7: Confirmar Restauración a Cartera Activa -->
+  <div id="modalRestaurarBaja" class="modal-overlay" style="display: none;">
+    <div class="modal-card" style="border-top: 4px solid var(--secondary); max-width: 450px;">
+      <h2 style="color: #047857; margin-top: 0;">Restaurar Cliente a Cartera Activa</h2>
+      <p id="mensajeRestaurarBaja" style="font-size: 0.88rem; line-height: 1.5; color: #334155;"></p>
+      <div style="display: flex; gap: 8px; margin-top: 16px;">
+        <button type="button" class="btn-clear-filter" style="flex: 1; justify-content: center;" onclick="document.getElementById('modalRestaurarBaja').style.display='none'">Cancelar</button>
+        <button type="button" id="btnConfirmarRestaurarModal" class="btn-save" style="flex: 1.5; justify-content: center;" onclick="ejecutarRestauracionConfirmada()">Confirmar Restauración</button>
+      </div>
+    </div>
+  </div>
+
   <!-- CABECERA INSTITUCIONAL -->
   <header id="mainHeader">
     <div class="brand">
@@ -807,6 +896,10 @@
         <svg viewBox="0 0 24 24"><line x1="18" y1="20" x2="18" y2="10"></line><line x1="12" y1="20" x2="12" y2="4"></line><line x1="6" y1="20" x2="6" y2="14"></line></svg>
         Radiografía y Actividad por Agencia
       </button>
+      <button id="tabBtnHistoricoBajas" class="tab-btn" onclick="cambiarPestanaAdmin('HISTORICO_BAJAS')">
+        <svg viewBox="0 0 24 24"><path d="M21 8v13H3V8"></path><path d="M1 3h22v5H1z"></path><path d="M10 12h4"></path></svg>
+        Histórico de Bajas <span id="badgeConteoBajasTab" class="tab-count-badge" style="display:none;">0</span>
+      </button>
     </div>
     <div class="admin-tools">
       <button class="btn-add" onclick="abrirModalNuevoCliente()">
@@ -831,7 +924,7 @@
 
   <!-- CUERPO PRINCIPAL -->
   <main>
-    <div class="kpi-grid">
+    <div class="kpi-grid" id="kpiGridCarteraActiva">
       <div class="kpi-card kpi-total active-kpi" id="kpi_TODOS" onclick="filtrarDesdeKPI('TODOS')">
         <span class="kpi-title">Total Cartera</span>
         <div class="kpi-value"><span id="val_total">0</span> <span class="kpi-pct">100%</span></div>
@@ -978,6 +1071,108 @@
         </table>
       </div>
     </div>
+
+    <!-- SECCIÓN HISTÓRICO DE BAJAS (SOLO SUPERVISOR) -->
+    <div id="vistaHistoricoBajasContainer" style="display: none;">
+      <div class="kpi-grid-bajas">
+        <div class="kpi-card kpi-total active-kpi" id="kpi_baja_TODOS" onclick="filtrarBajasDesdeKPI('TODOS')">
+          <span class="kpi-title">Total Dados de Baja</span>
+          <div class="kpi-value"><span id="val_bajas_total">0</span> <span class="kpi-pct">100%</span></div>
+        </div>
+        <div class="kpi-card kpi-lista" id="kpi_baja_LISTA_COMPLETADA" onclick="filtrarBajasDesdeKPI('LISTA_COMPLETADA')">
+          <span class="kpi-title">Ciclo Completado (Lista)</span>
+          <div class="kpi-value"><span id="val_bajas_lista">0</span> <span class="kpi-pct" id="pct_bajas_lista">0%</span></div>
+        </div>
+        <div class="kpi-card kpi-alerta" id="kpi_baja_DESISTIDO" onclick="filtrarBajasDesdeKPI('DESISTIDO')">
+          <span class="kpi-title">Clientes Desistidos</span>
+          <div class="kpi-value"><span id="val_bajas_desistidos">0</span> <span class="kpi-pct" id="pct_bajas_desistidos">0%</span></div>
+        </div>
+        <div class="kpi-card kpi-recaudos" id="kpi_baja_OTROS" onclick="filtrarBajasDesdeKPI('OTROS')">
+          <span class="kpi-title">No Proc. / Iloc. / Manual</span>
+          <div class="kpi-value"><span id="val_bajas_otros">0</span> <span class="kpi-pct" id="pct_bajas_otros">0%</span></div>
+        </div>
+        <div class="kpi-card kpi-hoy" id="kpi_baja_HOY" onclick="filtrarBajasDesdeKPI('HOY')" title="Ver únicamente las bajas registradas el día de hoy">
+          <span class="kpi-title"><span class="pulse-dot"></span> Dados de Baja Hoy</span>
+          <div class="kpi-value"><span id="val_bajas_hoy" style="color:#047857;">0</span> <span class="kpi-pct" id="pct_bajas_hoy" style="background:#DCFCE7;color:#047857;">0%</span></div>
+        </div>
+      </div>
+
+      <div class="toolbar">
+        <div class="location-info">
+          <span class="location-text">
+            <svg viewBox="0 0 24 24"><path d="M21 8v13H3V8"></path><path d="M1 3h22v5H1z"></path><path d="M10 12h4"></path></svg>
+            Consulta y Auditoría de Histórico de Bajas
+          </span>
+          <div class="progress-wrap">
+            <span>Trazabilidad completa de clientes depurados, desistidos y dados de baja</span>
+            <span id="contadorVistaBajas" class="filter-count-pill">0 registros</span>
+          </div>
+        </div>
+
+        <div class="search-controls">
+          <div class="search-box" style="width: 260px;">
+            <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+            <input type="text" id="inputBusquedaBajas" placeholder="Empresa, RIF, agencia, nota o responsable..." oninput="programarFiltroBusquedaBajas()">
+          </div>
+
+          <select id="selectMotivoBaja" class="baja-filter-select" onchange="ejecutarFiltrosBajas(true)">
+            <option value="TODOS">Todos los motivos</option>
+            <option value="LISTA_COMPLETADA">Ciclo Completado (Lista)</option>
+            <option value="DESISTIDO">Cliente Desistido</option>
+            <option value="NO_PROCEDE">No Procede</option>
+            <option value="ILOCALIZABLE">Ilocalizable</option>
+            <option value="BAJA_MANUAL">Baja Manual Supervisor</option>
+            <option value="OTROS">No Proc. / Iloc. / Manual</option>
+          </select>
+
+          <select id="selectRegionBaja" class="baja-filter-select" onchange="ejecutarFiltrosBajas(true)">
+            <option value="TODAS">Todas las regiones</option>
+          </select>
+
+          <input type="date" id="inputFechaBajaFiltro" class="baja-filter-date" title="Filtrar por fecha exacta de baja" onchange="ejecutarFiltrosBajas(true)">
+
+          <button type="button" class="btn-clear-filter" onclick="limpiarFiltrosBajas()">Limpiar</button>
+          <button type="button" class="btn-outline" style="height:34px;" onclick="cargarHistoricoBajasAdmin(true)" title="Recargar Histórico de Bajas desde Google Sheets">
+            <svg viewBox="0 0 24 24"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
+            Actualizar
+          </button>
+          <button type="button" class="btn-excel" style="height:34px;" onclick="exportarHistoricoBajasVista()">
+            <svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+            Exportar Bajas (.XLSX)
+          </button>
+        </div>
+      </div>
+
+      <div class="table-container" id="contenedorTablaBajas">
+        <table>
+          <thead>
+            <tr>
+              <th style="width: 22%;">Empresa / RIF / Ubicación</th>
+              <th style="width: 18%;">Contacto Registrado</th>
+              <th style="width: 17%;">Motivo y Sincronía CRM</th>
+              <th style="width: 23%;">Historial de Observaciones</th>
+              <th style="width: 20%;">Fecha de Baja y Responsable</th>
+            </tr>
+          </thead>
+          <tbody id="tablaHistoricoBajasBody">
+            <tr><td colspan="5" style="text-align: center; padding: 45px; color: var(--text-muted);">Seleccione esta pestaña para consultar el histórico de bajas...</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="pagination-bar" id="barraPaginacionBajas">
+        <div class="pagination-left">
+          <span id="lblRangoPaginacionBajas">Mostrando 0 bajas</span>
+        </div>
+        <div class="pagination-right">
+          <button type="button" id="btnPagBajasPrimera" class="btn-page" onclick="irAPaginaBajas(1)" disabled>« Primera</button>
+          <button type="button" id="btnPagBajasAnterior" class="btn-page" onclick="irAPaginaBajas(paginaActualBajas - 1)" disabled>‹ Anterior</button>
+          <span id="lblPaginaActualBajas" class="page-indicator">Página 1 de 1</span>
+          <button type="button" id="btnPagBajasSiguiente" class="btn-page" onclick="irAPaginaBajas(paginaActualBajas + 1)" disabled>Siguiente ›</button>
+          <button type="button" id="btnPagBajasUltima" class="btn-page" onclick="irAPaginaBajas(totalPaginasBajas)" disabled>Última »</button>
+        </div>
+      </div>
+    </div>
   </main>
 
   <div id="globalStatusDropdown" class="status-picker-dropdown"></div>
@@ -1048,6 +1243,15 @@
     let radiografiaPendienteRender = true;
     let listaRadiografiaActual = [];
     let indicesModificados = new Set();
+
+    let bajasCargadas = [];
+    let indicesBajasFiltrados = [];
+    let paginaActualBajas = 1;
+    let totalPaginasBajas = 1;
+    let bajasPendienteCarga = true;
+    let soloBajasHoyActivo = false;
+    let timerDebounceBusquedaBajas = null;
+    let bajaRestaurarPendiente = null;
 
     const IDS_COMBOBOXES_FIJOS = [
       "dropdownRegion",
@@ -1395,6 +1599,8 @@
               procesarDatosRecibidos(paquete.clientes, `CONSOLA SUPERVISOR | Regiones: ${etiqueta}`);
               if (payloadSesion.pestana === "RADIOGRAFIA") {
                 cambiarPestanaAdmin("RADIOGRAFIA");
+              } else if (payloadSesion.pestana === "HISTORICO_BAJAS") {
+                cambiarPestanaAdmin("HISTORICO_BAJAS");
               }
             } else {
               esModoAdmin = false;
@@ -1837,16 +2043,23 @@
           mostrarAlertaModal("Error cargando panel admin: " + escaparHtml(err.message), "Error del Servidor");
         })
         .withSuccessHandler(function(data) {
+          bajasPendienteCarga = true;
           const etiqueta = regionesAdminSeleccionadas.includes("TODAS") ? "TODAS LAS REGIONES" : regionesAdminSeleccionadas.join(", ");
           procesarDatosRecibidos(data, `CONSOLA SUPERVISOR | Regiones: ${etiqueta}`);
           if (conservarPestana && pestanaAdminActual === "RADIOGRAFIA") {
             cambiarPestanaAdmin("RADIOGRAFIA");
+          } else if (conservarPestana && pestanaAdminActual === "HISTORICO_BAJAS") {
+            cambiarPestanaAdmin("HISTORICO_BAJAS");
           }
         }).obtenerClientesAdmin(regionesAdminSeleccionadas, pin);
     }
 
     function salirModoAdmin() {
       esModoAdmin = false;
+      bajasCargadas = [];
+      bajasPendienteCarga = true;
+      const badgeBajas = document.getElementById("badgeConteoBajasTab");
+      if (badgeBajas) badgeBajas.style.display = "none";
       limpiarPinSesion();
       limpiarSesionNavegador();
       configurarInterfazPorModo();
@@ -1900,16 +2113,33 @@
 
       const btnCartera = document.getElementById("tabBtnCartera");
       const btnRadio = document.getElementById("tabBtnRadiografia");
+      const btnBajas = document.getElementById("tabBtnHistoricoBajas");
       const contCartera = document.getElementById("vistaCarteraContainer");
       const contRadio = document.getElementById("vistaRadiografiaContainer");
+      const contBajas = document.getElementById("vistaHistoricoBajasContainer");
+      const kpiActiva = document.getElementById("kpiGridCarteraActiva");
+
+      btnCartera.classList.remove("active");
+      btnRadio.classList.remove("active");
+      if (btnBajas) btnBajas.classList.remove("active");
+      contCartera.style.display = "none";
+      contRadio.style.display = "none";
+      if (contBajas) contBajas.style.display = "none";
 
       if (pestana === "RADIOGRAFIA") {
-        btnCartera.classList.remove("active"); btnRadio.classList.add("active");
-        contCartera.style.display = "none"; contRadio.style.display = "block";
+        if (kpiActiva) kpiActiva.style.display = "";
+        btnRadio.classList.add("active");
+        contRadio.style.display = "block";
         if (radiografiaPendienteRender) renderizarRadiografiaAgencias();
+      } else if (pestana === "HISTORICO_BAJAS") {
+        if (kpiActiva) kpiActiva.style.display = "none";
+        if (btnBajas) btnBajas.classList.add("active");
+        if (contBajas) contBajas.style.display = "block";
+        if (bajasPendienteCarga) cargarHistoricoBajasAdmin(false);
       } else {
-        btnRadio.classList.remove("active"); btnCartera.classList.add("active");
-        contRadio.style.display = "none"; contCartera.style.display = "block";
+        if (kpiActiva) kpiActiva.style.display = "";
+        btnCartera.classList.add("active");
+        contCartera.style.display = "block";
       }
     }
 
@@ -3091,7 +3321,567 @@
         .depurarClientesListos(regionesAdminSeleccionadas, usuarioActivo, leerPinSesion());
     }
 
+    /**
+     * ============================================================================
+     * MÓDULO DE HISTÓRICO DE BAJAS (CONSULTA, AUDITORÍA Y RESTAURACIÓN ADMIN)
+     * ============================================================================
+     */
+
+    function obtenerConfigMotivoBaja(motivo) {
+      if (motivo === "LISTA_COMPLETADA") {
+        return { label: "✓ Ciclo Completado (Lista)", clase: "motivo-lista" };
+      }
+      if (motivo === "DESISTIDO") {
+        return { label: "✕ Cliente Desistido", clase: "motivo-desistido" };
+      }
+      if (motivo === "NO_PROCEDE") {
+        return { label: "⊘ No Procede", clase: "motivo-noprocede" };
+      }
+      if (motivo === "ILOCALIZABLE") {
+        return { label: "⚠ Ilocalizable", clase: "motivo-ilocalizable" };
+      }
+      return { label: "Baja Administrativa", clase: "motivo-manual" };
+    }
+
+    function extraerFechaBajaISO(fechaBajaStr) {
+      const s = String(fechaBajaStr || "").trim();
+      if (!s) return "";
+      const mDMY = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})/);
+      if (mDMY) {
+        return `${mDMY[3]}-${mDMY[2].padStart(2, "0")}-${mDMY[1].padStart(2, "0")}`;
+      }
+      const mYMD = s.match(/^(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})/);
+      if (mYMD) {
+        return `${mYMD[1]}-${mYMD[2].padStart(2, "0")}-${mYMD[3].padStart(2, "0")}`;
+      }
+      return "";
+    }
+
+    function cargarHistoricoBajasAdmin(mostrarFeedback = false) {
+      if (!esModoAdmin) return;
+      const pin = leerPinSesion();
+      if (!pin) return;
+
+      const tbody = document.getElementById("tablaHistoricoBajasBody");
+      if (tbody && bajasCargadas.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="5" style="text-align: center; padding: 45px; color: var(--text-muted);">Cargando histórico de bajas...</td></tr>';
+      }
+      if (mostrarFeedback) mostrarToast("Actualizando Histórico de Bajas...", "clock");
+
+      google.script.run
+        .withFailureHandler(err => {
+          ocultarToast();
+          mostrarAlertaModal("Error consultando Histórico de Bajas: " + escaparHtml(err.message), "Error al Consultar");
+        })
+        .withSuccessHandler(lista => {
+          bajasPendienteCarga = false;
+          const hoyDMY = obtenerFechaHoyDMY();
+
+          bajasCargadas = (lista || []).map(b => {
+            const fechaBajaTxt = String(b.fechaBaja || "").trim();
+            const isoBaja = extraerFechaBajaISO(fechaBajaTxt);
+            return {
+              ...b,
+              _esHoyBaja: fechaBajaTxt.startsWith(hoyDMY),
+              _isoBaja: isoBaja,
+              _searchStr: `${b.empresa || ""} ${b.rif || ""} ${b.agencia || ""} ${b.region || ""} ${b.contacto || ""} ${b.comentarios || ""} ${b.gestionadoPor || ""} ${b.estadoHubspot || ""} ${fechaBajaTxt}`.toLowerCase()
+            };
+          });
+
+          const badgeTab = document.getElementById("badgeConteoBajasTab");
+          if (badgeTab) {
+            badgeTab.textContent = formatearMiles(bajasCargadas.length);
+            badgeTab.style.display = "inline-block";
+          }
+
+          // Poblar selector de regiones en Histórico de Bajas conservando selección previa si existe
+          const selReg = document.getElementById("selectRegionBaja");
+          if (selReg) {
+            const valorPrevio = selReg.value || "TODAS";
+            const regsUnicas = Array.from(new Set(bajasCargadas.map(x => x.region).filter(Boolean))).sort();
+            selReg.innerHTML = '<option value="TODAS">Todas las regiones</option>' +
+              regsUnicas.map(r => `<option value="${escaparHtml(r)}">${escaparHtml(r)}</option>`).join("");
+            if (regsUnicas.includes(valorPrevio)) selReg.value = valorPrevio;
+          }
+
+          ejecutarFiltrosBajas(true);
+
+          if (mostrarFeedback) {
+            mostrarToast(`Histórico cargado: ${formatearMiles(bajasCargadas.length)} registro(s)`, "check");
+            setTimeout(ocultarToast, 1800);
+          } else {
+            ocultarToast();
+          }
+        })
+        .obtenerHistoricoBajasAdmin(regionesAdminSeleccionadas, pin);
+    }
+
+    function recalcularKPIsBajas(listaBase) {
+      const datos = listaBase || bajasCargadas;
+      const total = datos.length;
+      let cLista = 0, cDesist = 0, cOtros = 0, cHoy = 0;
+
+      for (let i = 0; i < total; i++) {
+        const b = datos[i];
+        if (b.motivoBaja === "LISTA_COMPLETADA") cLista++;
+        else if (b.motivoBaja === "DESISTIDO") cDesist++;
+        else cOtros++;
+
+        if (b._esHoyBaja) cHoy++;
+      }
+
+      const calcPct = (val) => total === 0 ? "0%" : Math.round((val / total) * 100) + "%";
+
+      document.getElementById("val_bajas_total").textContent = formatearMiles(total);
+      document.getElementById("val_bajas_lista").textContent = formatearMiles(cLista);
+      document.getElementById("pct_bajas_lista").textContent = calcPct(cLista);
+      document.getElementById("val_bajas_desistidos").textContent = formatearMiles(cDesist);
+      document.getElementById("pct_bajas_desistidos").textContent = calcPct(cDesist);
+      document.getElementById("val_bajas_otros").textContent = formatearMiles(cOtros);
+      document.getElementById("pct_bajas_otros").textContent = calcPct(cOtros);
+      document.getElementById("val_bajas_hoy").textContent = formatearMiles(cHoy);
+      document.getElementById("pct_bajas_hoy").textContent = calcPct(cHoy);
+    }
+
+    function filtrarBajasDesdeKPI(clave) {
+      const selMotivo = document.getElementById("selectMotivoBaja");
+      const inpFecha = document.getElementById("inputFechaBajaFiltro");
+
+      if (clave === "HOY") {
+        soloBajasHoyActivo = !soloBajasHoyActivo;
+        if (inpFecha) inpFecha.value = "";
+      } else {
+        soloBajasHoyActivo = false;
+        if (selMotivo) selMotivo.value = clave;
+      }
+
+      ejecutarFiltrosBajas(true);
+    }
+
+    function programarFiltroBusquedaBajas() {
+      if (timerDebounceBusquedaBajas) clearTimeout(timerDebounceBusquedaBajas);
+      timerDebounceBusquedaBajas = setTimeout(() => ejecutarFiltrosBajas(true), 120);
+    }
+
+    function limpiarFiltrosBajas() {
+      document.getElementById("inputBusquedaBajas").value = "";
+      document.getElementById("selectMotivoBaja").value = "TODOS";
+      document.getElementById("selectRegionBaja").value = "TODAS";
+      document.getElementById("inputFechaBajaFiltro").value = "";
+      soloBajasHoyActivo = false;
+      ejecutarFiltrosBajas(true);
+    }
+
+    function ejecutarFiltrosBajas(reiniciarPagina = true) {
+      const texto = (document.getElementById("inputBusquedaBajas")?.value || "").toLowerCase().trim();
+      const motivoFiltro = document.getElementById("selectMotivoBaja")?.value || "TODOS";
+      const regionFiltro = document.getElementById("selectRegionBaja")?.value || "TODAS";
+      const fechaIsoFiltro = document.getElementById("inputFechaBajaFiltro")?.value || "";
+
+      if (regionFiltro !== "TODAS") {
+        recalcularKPIsBajas(bajasCargadas.filter(b => b.region === regionFiltro));
+      } else {
+        recalcularKPIsBajas(bajasCargadas);
+      }
+
+      document.querySelectorAll("#vistaHistoricoBajasContainer .kpi-card").forEach(el => el.classList.remove("active-kpi"));
+      if (soloBajasHoyActivo) {
+        document.getElementById("kpi_baja_HOY")?.classList.add("active-kpi");
+      } else {
+        const kpiCard = document.getElementById(`kpi_baja_${motivoFiltro}`);
+        if (kpiCard) kpiCard.classList.add("active-kpi");
+      }
+
+      const filtrados = [];
+      for (let i = 0; i < bajasCargadas.length; i++) {
+        const b = bajasCargadas[i];
+        if (regionFiltro !== "TODAS" && b.region !== regionFiltro) continue;
+        if (soloBajasHoyActivo && !b._esHoyBaja) continue;
+        if (fechaIsoFiltro && b._isoBaja !== fechaIsoFiltro) continue;
+
+        if (motivoFiltro !== "TODOS") {
+          if (motivoFiltro === "OTROS") {
+            if (b.motivoBaja === "LISTA_COMPLETADA" || b.motivoBaja === "DESISTIDO") continue;
+          } else if (b.motivoBaja !== motivoFiltro) {
+            continue;
+          }
+        }
+
+        if (texto && !b._searchStr.includes(texto)) continue;
+        filtrados.push(i);
+      }
+
+      indicesBajasFiltrados = filtrados;
+      if (reiniciarPagina) paginaActualBajas = 1;
+
+      const pill = document.getElementById("contadorVistaBajas");
+      if (pill) {
+        pill.textContent = filtrados.length === bajasCargadas.length
+          ? `${formatearMiles(bajasCargadas.length)} baja(s)`
+          : `Mostrando ${formatearMiles(filtrados.length)} de ${formatearMiles(bajasCargadas.length)}`;
+      }
+
+      renderPaginaBajas(reiniciarPagina);
+    }
+
+    function construirHtmlFilaBaja(b, idx) {
+      const confMotivo = obtenerConfigMotivoBaja(b.motivoBaja);
+      const tieneDigitosRif = /\d/.test(b.rif || "");
+      const numWa = limpiarNumeroWhatsApp(b.telefono);
+      const btnWaHtml = numWa ? `
+        <a href="https://wa.me/${encodeURIComponent(numWa)}" target="_blank" rel="noopener noreferrer" class="btn-wa">
+          <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"></path></svg>
+          WhatsApp
+        </a>` : "";
+
+      const planillaHtml = b.fechaEnvio
+        ? `<div style="font-size:0.71rem;color:#047857;font-weight:600;margin-top:4px;">Planillas: ${escaparHtml(b.fechaEnvio)}</div>`
+        : "";
+      const fdzHtml = (String(b.fueraDeZona || "").toUpperCase() === "SI")
+        ? `<div style="font-size:0.69rem;color:#B45309;font-weight:700;margin-top:3px;">📍 Marcado Fuera de Zona</div>`
+        : "";
+      const ultGestionAgHtml = b.fechaGestionAgencia
+        ? `<div style="font-size:0.69rem;color:#64748B;margin-top:4px;">Últ. gestión agencia: <strong>${escaparHtml(b.fechaGestionAgencia)}</strong></div>`
+        : "";
+
+      return `<tr>
+        <td>
+          <div class="empresa-title-row">
+            <span class="empresa-title">${escaparHtml(b.empresa)}</span>
+            ${b.empresa ? `<button type="button" class="btn-mini-copy" onclick="copiarCampoBaja(${idx}, 'empresa', this)" title="Copiar nombre de la empresa">${SVG_ICONS.copy}</button>` : ''}
+          </div>
+          <div class="badges-row">
+            <span class="chip-with-copy">
+              <span class="rif-badge">${escaparHtml(b.rif || 'S/R')}</span>
+              ${tieneDigitosRif ? `<button type="button" class="btn-mini-copy" onclick="copiarCampoBaja(${idx}, 'rif_numeros', this)" title="Copiar solo los dígitos del RIF">${SVG_ICONS.copy}</button>` : ''}
+            </span>
+            ${b.agencia ? `
+              <span class="chip-with-copy">
+                <span class="agencia-sub">${escaparHtml(b.agencia)}</span>
+                <button type="button" class="btn-mini-copy" onclick="copiarCampoBaja(${idx}, 'agencia', this)" title="Copiar agencia">${SVG_ICONS.copy}</button>
+              </span>` : ''}
+            ${b.region ? `<span class="region-sub">${escaparHtml(b.region)}</span>` : ''}
+          </div>
+          ${fdzHtml}
+        </td>
+        <td>
+          <div class="contact-box">
+            <div class="contact-name">${escaparHtml(b.contacto || 'Sin nombre de contacto')}</div>
+            <div class="phone-row">
+              <div class="contact-pill" onclick="copiarCampoBaja(${idx}, 'telefono')">Tel: <span>${escaparHtml(b.telefono || 'S/T')}</span></div>
+              ${btnWaHtml}
+            </div>
+            <div class="contact-pill" onclick="copiarCampoBaja(${idx}, 'email')">Email: <span class="email-text">${escaparHtml(b.email || 'S/C')}</span></div>
+          </div>
+        </td>
+        <td>
+          <div class="baja-motivo-pill ${confMotivo.clase}">${escaparHtml(confMotivo.label)}</div>
+          ${b.estatus ? `<div style="font-size:0.71rem;color:#475569;margin-top:4px;">Estatus al archivar: <strong>${escaparHtml(b.estatus)}</strong></div>` : ''}
+          ${planillaHtml}
+          ${generarHtmlTrazabilidadHubSpot(b.estadoHubspot, b.fechaActualizacion)}
+        </td>
+        <td>
+          <div class="baja-comment-box">${escaparHtml(b.comentarios || 'Sin observaciones registradas')}</div>
+          ${ultGestionAgHtml}
+        </td>
+        <td>
+          <div class="baja-date-tag">${SVG_ICONS.calendar} <span>${escaparHtml(b.fechaBaja || 'Sin fecha de baja')}</span></div>
+          <div class="audit-user-tag" style="margin-top:5px;">${SVG_ICONS.user} <span>${escaparHtml(b.gestionadoPor || 'Sin responsable registrado')}</span></div>
+          <div class="baja-actions-row">
+            <button type="button" class="btn-mini-outline" onclick="abrirDetalleBajaModal(${idx})" title="Ver expediente completo e historial">
+              Ver Historial
+            </button>
+            <button type="button" class="btn-mini-restore" onclick="confirmarRestaurarClienteBaja(${idx})" title="Devolver este cliente a la Cartera Activa">
+              <svg viewBox="0 0 24 24"><polyline points="1 4 1 10 7 10"></polyline><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path></svg>
+              Restaurar
+            </button>
+          </div>
+        </td>
+      </tr>`;
+    }
+
+    function renderPaginaBajas(resetScroll = true) {
+      const tbody = document.getElementById("tablaHistoricoBajasBody");
+      const lblRango = document.getElementById("lblRangoPaginacionBajas");
+      const lblPag = document.getElementById("lblPaginaActualBajas");
+      const bPrim = document.getElementById("btnPagBajasPrimera");
+      const bAnt = document.getElementById("btnPagBajasAnterior");
+      const bSig = document.getElementById("btnPagBajasSiguiente");
+      const bUlt = document.getElementById("btnPagBajasUltima");
+      if (!tbody) return;
+
+      const totalFiltrados = indicesBajasFiltrados.length;
+
+      if (totalFiltrados === 0) {
+        tbody.innerHTML = bajasCargadas.length === 0
+          ? '<tr><td colspan="5" style="text-align: center; padding: 38px; color: var(--text-muted);">No hay clientes registrados en el Histórico de Bajas para las regiones seleccionadas.</td></tr>'
+          : '<tr><td colspan="5" style="text-align: center; padding: 34px; color: var(--text-muted); font-weight: 600;">No se encontraron bajas que coincidan con la búsqueda o filtros seleccionados.</td></tr>';
+        if (lblRango) lblRango.textContent = "Mostrando 0 bajas";
+        if (lblPag) lblPag.textContent = "Página 1 de 1";
+        if (bPrim) bPrim.disabled = true;
+        if (bAnt) bAnt.disabled = true;
+        if (bSig) bSig.disabled = true;
+        if (bUlt) bUlt.disabled = true;
+        return;
+      }
+
+      totalPaginasBajas = Math.max(1, Math.ceil(totalFiltrados / filasPorPagina));
+      if (paginaActualBajas > totalPaginasBajas) paginaActualBajas = totalPaginasBajas;
+      if (paginaActualBajas < 1) paginaActualBajas = 1;
+
+      const inicio = (paginaActualBajas - 1) * filasPorPagina;
+      const fin = Math.min(inicio + filasPorPagina, totalFiltrados);
+      const lote = indicesBajasFiltrados.slice(inicio, fin);
+
+      tbody.innerHTML = lote.map(idx => construirHtmlFilaBaja(bajasCargadas[idx], idx)).join("");
+
+      if (lblRango) lblRango.textContent = `Viendo ${formatearMiles(inicio + 1)}–${formatearMiles(fin)} de ${formatearMiles(totalFiltrados)} baja(s)`;
+      if (lblPag) lblPag.textContent = `Página ${paginaActualBajas} de ${totalPaginasBajas}`;
+      if (bPrim) bPrim.disabled = (paginaActualBajas <= 1);
+      if (bAnt) bAnt.disabled = (paginaActualBajas <= 1);
+      if (bSig) bSig.disabled = (paginaActualBajas >= totalPaginasBajas);
+      if (bUlt) bUlt.disabled = (paginaActualBajas >= totalPaginasBajas);
+
+      if (resetScroll) {
+        const cont = document.getElementById("contenedorTablaBajas");
+        if (cont) cont.scrollTop = 0;
+      }
+    }
+
+    function irAPaginaBajas(nuevaPag) {
+      const dest = Number(nuevaPag);
+      if (isNaN(dest) || dest < 1 || dest > totalPaginasBajas || dest === paginaActualBajas) return;
+      paginaActualBajas = dest;
+      renderPaginaBajas(true);
+    }
+
+    function copiarCampoBaja(index, campo, btnEl) {
+      const b = bajasCargadas[index];
+      if (!b) return;
+
+      let valor = "";
+      let mensajeToast = "";
+
+      if (campo === "empresa") {
+        valor = String(b.empresa || "").trim();
+        mensajeToast = `Empresa copiada: ${valor}`;
+      } else if (campo === "rif_numeros") {
+        valor = String(b.rif || "").replace(/\D/g, "");
+        if (!valor) {
+          mostrarToast("Este registro no contiene números de RIF", "alert");
+          if (timerToastCopia) clearTimeout(timerToastCopia);
+          timerToastCopia = setTimeout(ocultarToast, 2000);
+          return;
+        }
+        mensajeToast = `RIF copiado (solo números): ${valor}`;
+      } else if (campo === "agencia") {
+        valor = String(b.agencia || "").trim();
+        mensajeToast = `Agencia copiada: ${valor}`;
+      } else if (campo === "email") {
+        valor = String(b.email || "").trim();
+        mensajeToast = "Correo copiado al portapapeles";
+      } else {
+        valor = String(b.telefono || "").trim();
+        mensajeToast = "Teléfono copiado al portapapeles";
+      }
+
+      if (!valor) return;
+      copiarTextoPortapapeles(valor);
+
+      if (btnEl) {
+        btnEl.classList.add("is-copied");
+        btnEl.innerHTML = SVG_ICONS.checkMini;
+        if (btnEl._timerCopy) clearTimeout(btnEl._timerCopy);
+        btnEl._timerCopy = setTimeout(() => {
+          btnEl.classList.remove("is-copied");
+          btnEl.innerHTML = SVG_ICONS.copy;
+        }, 1200);
+      }
+
+      if (timerToastCopia) clearTimeout(timerToastCopia);
+      mostrarToast(mensajeToast, "copy");
+      timerToastCopia = setTimeout(ocultarToast, 2000);
+    }
+
+    function abrirDetalleBajaModal(index) {
+      const b = bajasCargadas[index];
+      if (!b) return;
+
+      const confMotivo = obtenerConfigMotivoBaja(b.motivoBaja);
+      document.getElementById("detBajaEmpresa").textContent = b.empresa || "Sin nombre";
+      const badgeEl = document.getElementById("detBajaMotivoBadge");
+      badgeEl.className = `baja-motivo-pill ${confMotivo.clase}`;
+      badgeEl.textContent = confMotivo.label;
+
+      document.getElementById("detBajaContenido").innerHTML = `
+        <div class="detalle-baja-grid">
+          <div class="detalle-baja-item">
+            <span class="lbl">RIF</span>
+            <span class="val">${escaparHtml(b.rif || "S/R")}</span>
+          </div>
+          <div class="detalle-baja-item">
+            <span class="lbl">Agencia / Región BNC</span>
+            <span class="val">${escaparHtml(b.agencia || "Sin agencia")} (${escaparHtml(b.region || "Sin región")})</span>
+          </div>
+          <div class="detalle-baja-item">
+            <span class="lbl">Contacto y Teléfono</span>
+            <span class="val">${escaparHtml(b.contacto || "S/N")} · ${escaparHtml(b.telefono || "S/T")}</span>
+          </div>
+          <div class="detalle-baja-item">
+            <span class="lbl">Correo Electrónico</span>
+            <span class="val">${escaparHtml(b.email || "S/C")}</span>
+          </div>
+          <div class="detalle-baja-item" style="background:#FEF2F2;border-color:#FECACA;">
+            <span class="lbl" style="color:#991B1B;">Fecha y Hora de Baja / Archivo</span>
+            <span class="val" style="color:#991B1B;">${escaparHtml(b.fechaBaja || "No registrada")}</span>
+          </div>
+          <div class="detalle-baja-item" style="background:#EFF6FF;border-color:#BFDBFE;">
+            <span class="lbl" style="color:#1E3A8A;">Gestionado / Archivado Por</span>
+            <span class="val" style="color:#1E3A8A;">${escaparHtml(b.gestionadoPor || "No registrado")}</span>
+          </div>
+          <div class="detalle-baja-item">
+            <span class="lbl">Último Estatus y Fecha Planillas</span>
+            <span class="val">${escaparHtml(b.estatus || "Sin estatus")} ${b.fechaEnvio ? `(${escaparHtml(b.fechaEnvio)})` : ""}</span>
+          </div>
+          <div class="detalle-baja-item">
+            <span class="lbl">Sincronía HubSpot / Últ. Gestión Agencia</span>
+            <span class="val">${escaparHtml(b.estadoHubspot || "Sin estado")} ${b.fechaGestionAgencia ? `· Ag: ${escaparHtml(b.fechaGestionAgencia)}` : ""}</span>
+          </div>
+        </div>
+        <div class="detalle-baja-item" style="margin-top:10px;">
+          <span class="lbl">Historial de Comentarios u Observaciones</span>
+          <div class="val" style="white-space:pre-wrap;line-height:1.45;margin-top:4px;">${escaparHtml(b.comentarios || "Sin observaciones registradas.")}</div>
+        </div>
+      `;
+
+      const btnRest = document.getElementById("btnRestaurarDesdeFicha");
+      if (btnRest) {
+        btnRest.onclick = function() {
+          document.getElementById("modalDetalleBaja").style.display = "none";
+          confirmarRestaurarClienteBaja(index);
+        };
+      }
+
+      document.getElementById("modalDetalleBaja").style.display = "flex";
+    }
+
+    function confirmarRestaurarClienteBaja(index) {
+      const b = bajasCargadas[index];
+      if (!b) return;
+      bajaRestaurarPendiente = b;
+
+      document.getElementById("mensajeRestaurarBaja").innerHTML =
+        `¿Desea devolver a <strong>${escaparHtml(b.empresa)}</strong> (${escaparHtml(b.rif || "S/R")}) desde <strong>Historico_Bajas</strong> de regreso a la <strong>Cartera Activa</strong> (Agencia: <em>${escaparHtml(b.agencia || "Sin agencia")}</em>)?`;
+      document.getElementById("modalRestaurarBaja").style.display = "flex";
+    }
+
+    function ejecutarRestauracionConfirmada() {
+      if (!bajaRestaurarPendiente) return;
+      if (!esNombreApellidoValido(usuarioActivo)) {
+        abrirModalCambiarUsuario(true, () => ejecutarRestauracionConfirmada());
+        return;
+      }
+
+      const btn = document.getElementById("btnConfirmarRestaurarModal");
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = "Restaurando...";
+      }
+      mostrarToast("Restaurando cliente a Cartera Activa...", "clock");
+
+      google.script.run
+        .withFailureHandler(err => {
+          if (btn) {
+            btn.disabled = false;
+            btn.textContent = "Confirmar Restauración";
+          }
+          document.getElementById("modalRestaurarBaja").style.display = "none";
+          ocultarToast();
+          mostrarAlertaModal("No se pudo restaurar el cliente: " + escaparHtml(err.message), "Error al Restaurar");
+        })
+        .withSuccessHandler(res => {
+          if (btn) {
+            btn.disabled = false;
+            btn.textContent = "Confirmar Restauración";
+          }
+          document.getElementById("modalRestaurarBaja").style.display = "none";
+          bajaRestaurarPendiente = null;
+          mostrarToast(res && res.mensaje ? res.mensaje : "Cliente restaurado a Cartera Activa", "check");
+          cargarPanelAdministrador(true);
+        })
+        .restaurarClienteDesdeBajas(
+          bajaRestaurarPendiente.numFilaBaja,
+          bajaRestaurarPendiente.rif,
+          bajaRestaurarPendiente.empresa,
+          usuarioActivo,
+          leerPinSesion()
+        );
+    }
+
+    function exportarHistoricoBajasVista() {
+      if (typeof XLSX === "undefined") {
+        mostrarAlertaModal("La librería de exportación Excel aún se está cargando. Intente nuevamente en un segundo.", "Cargando Módulo Excel");
+        return;
+      }
+
+      const hoy = new Date().toISOString().slice(0, 10);
+      const filas = [[
+        "Nombre de la Empresa",
+        "RIF",
+        "Contacto",
+        "Teléfono",
+        "Email",
+        "Agencia BNC",
+        "Región BNC",
+        "Motivo Clasificado",
+        "Estatus de Gestión",
+        "Fecha Envío Planillas",
+        "Comentarios u Observaciones",
+        "Estado en HubSpot",
+        "Fecha de Actualización Bot",
+        "Fuera de Zona",
+        "Fecha Gestión Agencia",
+        "Fecha de Baja / Archivo",
+        "Gestionado / Archivado Por"
+      ]];
+
+      indicesBajasFiltrados.forEach(idx => {
+        const b = bajasCargadas[idx];
+        if (!b) return;
+        const confMot = obtenerConfigMotivoBaja(b.motivoBaja);
+        filas.push([
+          b.empresa || "",
+          b.rif || "",
+          b.contacto || "",
+          b.telefono || "",
+          b.email || "",
+          b.agencia || "",
+          b.region || "",
+          confMot.label.replace(/^[✓✕⊘⚠]\s*/, ""),
+          b.estatus || "",
+          b.fechaEnvio || "",
+          b.comentarios || "",
+          b.estadoHubspot || "",
+          b.fechaActualizacion || "",
+          b.fueraDeZona || "",
+          b.fechaGestionAgencia || "",
+          b.fechaBaja || "",
+          b.gestionadoPor || ""
+        ]);
+      });
+
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(filas), "Historico_Bajas_Filtrado");
+      XLSX.writeFile(wb, `Historico_Bajas_Cashea_${hoy}.xlsx`);
+      mostrarToast("Vista de Histórico de Bajas exportada correctamente.", "check");
+      setTimeout(ocultarToast, 2000);
+    }
+
     function exportarExcel(tipo) {
+      if (tipo === "VISTA" && esModoAdmin && pestanaAdminActual === "HISTORICO_BAJAS") {
+        exportarHistoricoBajasVista();
+        return;
+      }
       if (typeof XLSX === "undefined") {
         mostrarAlertaModal("La librería de exportación Excel aún se está cargando. Intente nuevamente en un segundo.", "Cargando Módulo Excel");
         return;
