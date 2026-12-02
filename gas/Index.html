@@ -127,24 +127,71 @@
     .btn-danger-action:hover { background: #FECACA; }
 
     .admin-nav {
-      background: #FFFFFF; border-bottom: 1px solid var(--border); padding: 8px 24px;
-      display: none; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;
+      background: #FFFFFF; border-bottom: 1px solid var(--border); padding: 7px 24px;
+      display: none; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;
       box-shadow: 0 1px 3px rgba(0,0,0,0.03);
     }
-    .nav-tabs { display: flex; gap: 8px; flex-wrap: wrap; }
-    .tab-btn {
-      background: #F8FAFC; color: var(--text-muted); padding: 6px 14px;
-      border-radius: var(--radius); font-weight: 600; font-size: 0.8rem; border: 1px solid var(--border);
-      height: 34px; display: inline-flex; align-items: center; gap: 7px;
+    .nav-tabs {
+      display: inline-flex; gap: 3px; align-items: center;
+      background: #F1F5F9; padding: 3px; border-radius: 9px; border: 1px solid #E2E8F0;
     }
-    .tab-btn svg { width: 15px; height: 15px; stroke: currentColor; fill: none; stroke-width: 2; }
-    .tab-btn.active { background: var(--primary); color: #FFFFFF; border-color: var(--primary); }
+    .tab-btn {
+      background: transparent; color: #475569; padding: 0 12px;
+      border-radius: 7px; font-weight: 600; font-size: 0.78rem; border: 1px solid transparent;
+      height: 30px; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
+    }
+    .tab-btn:hover:not(.active) { background: rgba(255,255,255,0.7); color: var(--primary); filter: none; }
+    .tab-btn svg { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 2; }
+    .tab-btn.active {
+      background: var(--primary); color: #FFFFFF; border-color: var(--primary);
+      box-shadow: 0 1px 3px rgba(0, 32, 91, 0.18);
+    }
     .tab-count-badge {
-      background: #E2E8F0; color: #334155; font-size: 0.68rem; font-weight: 700;
-      padding: 1px 7px; border-radius: 10px; line-height: 1.3;
+      background: #E2E8F0; color: #334155; font-size: 0.67rem; font-weight: 700;
+      padding: 1px 6px; border-radius: 10px; line-height: 1.3;
     }
     .tab-btn.active .tab-count-badge { background: rgba(255,255,255,0.22); color: #FFFFFF; }
-    .admin-tools { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+
+    .admin-tools { display: flex; gap: 7px; align-items: center; flex-wrap: nowrap; }
+    .admin-divider { width: 1px; height: 22px; background: #E2E8F0; margin: 0 2px; }
+
+    button.btn-admin-primary {
+      height: 33px; padding: 0 12px; font-size: 0.77rem; font-weight: 600;
+      background: var(--primary); color: #FFFFFF; border-radius: 7px; white-space: nowrap;
+    }
+    button.btn-admin-menu {
+      height: 33px; padding: 0 11px; font-size: 0.77rem; font-weight: 600;
+      background: #FFFFFF; color: #1E293B; border: 1px solid #CBD5E1; border-radius: 7px; white-space: nowrap;
+    }
+    button.btn-admin-menu:hover { background: #F8FAFC; border-color: #94A3B8; color: var(--primary); filter: none; }
+    button.btn-admin-menu .chevron-sm { width: 12px; height: 12px; stroke: #64748B; margin-left: 1px; }
+
+    button.btn-admin-exit {
+      height: 33px; padding: 0 10px; font-size: 0.76rem; font-weight: 600;
+      background: #F8FAFC; color: #475569; border: 1px solid #E2E8F0; border-radius: 7px; white-space: nowrap;
+    }
+    button.btn-admin-exit:hover { background: #FEF2F2; color: #B91C1C; border-color: #FECACA; filter: none; }
+
+    .admin-menu-wrap { position: relative; display: inline-flex; }
+    .admin-dropdown-menu {
+      position: absolute; top: calc(100% + 5px); right: 0; min-width: 245px;
+      background: #FFFFFF; border: 1px solid #CBD5E1; border-radius: 9px;
+      box-shadow: 0 12px 28px -4px rgba(15, 23, 42, 0.16); padding: 5px;
+      display: none; z-index: 2500;
+    }
+    .admin-dropdown-item {
+      width: 100%; height: auto; padding: 8px 10px; border-radius: 6px; border: none;
+      background: transparent; color: #1E293B; text-align: left; cursor: pointer;
+      display: flex; align-items: flex-start; gap: 9px; transition: background 0.12s ease;
+    }
+    .admin-dropdown-item:hover { background: #F1F5F9; filter: none; transform: none; }
+    .admin-dropdown-item svg { width: 15px; height: 15px; margin-top: 2px; stroke: var(--primary); flex-shrink: 0; }
+    .admin-dropdown-item .item-title { display: block; font-size: 0.78rem; font-weight: 700; color: #0F172A; line-height: 1.25; }
+    .admin-dropdown-item .item-sub { display: block; font-size: 0.69rem; font-weight: 500; color: #64748B; margin-top: 2px; line-height: 1.25; white-space: normal; }
+    .admin-dropdown-item.danger-item:hover { background: #FEF2F2; }
+    .admin-dropdown-item.danger-item svg { stroke: #B91C1C; }
+    .admin-dropdown-item.danger-item .item-title { color: #991B1B; }
+    .admin-dropdown-sep { height: 1px; background: #E2E8F0; margin: 4px 4px; }
 
     main { padding: 14px 22px; width: 100%; max-width: 1640px; margin: 0 auto; }
 
@@ -239,41 +286,44 @@
     }
 
     .toolbar {
-      background: var(--surface); padding: 10px 16px; border-radius: var(--radius); margin-bottom: 12px;
-      border: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;
+      background: var(--surface); padding: 9px 14px; border-radius: var(--radius); margin-bottom: 12px;
+      border: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;
       box-shadow: 0 1px 2px rgba(0,0,0,0.02);
     }
-    .location-info { display: flex; flex-direction: column; gap: 4px; }
-    .location-text { font-size: 0.84rem; font-weight: 700; color: var(--primary); display: flex; align-items: center; gap: 6px; }
-    .location-text svg { width: 16px; height: 16px; stroke: var(--primary); fill: none; stroke-width: 2; }
-    .progress-wrap { display: flex; align-items: center; gap: 8px; font-size: 0.72rem; color: var(--text-muted); font-weight: 500; flex-wrap: wrap; }
-    .progress-bar-bg { width: 120px; height: 6px; background: #E2E8F0; border-radius: 10px; overflow: hidden; }
+    .location-info { display: flex; flex-direction: column; gap: 3px; min-width: 200px; max-width: 310px; flex-shrink: 0; }
+    .location-text {
+      font-size: 0.8rem; font-weight: 700; color: var(--primary);
+      display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .location-text svg { width: 15px; height: 15px; stroke: var(--primary); fill: none; stroke-width: 2; vertical-align: -2px; margin-right: 4px; }
+    .progress-wrap { display: flex; align-items: center; gap: 6px; font-size: 0.71rem; color: var(--text-muted); font-weight: 500; white-space: nowrap; }
+    .progress-bar-bg { width: 88px; height: 6px; background: #E2E8F0; border-radius: 10px; overflow: hidden; flex-shrink: 0; }
     .progress-bar-fill { height: 100%; background: var(--secondary); width: 0%; transition: width 0.3s ease; }
     .filter-count-pill {
       background: #F1F5F9; color: #334155; border: 1px solid #CBD5E1;
-      padding: 1px 8px; border-radius: 10px; font-size: 0.7rem; font-weight: 700;
+      padding: 1px 7px; border-radius: 10px; font-size: 0.69rem; font-weight: 700; white-space: nowrap;
     }
 
-    .search-controls { display: flex; align-items: center; gap: 8px; flex: 1; justify-content: flex-end; flex-wrap: wrap; }
-    .search-box { position: relative; width: 225px; }
+    .search-controls { display: flex; align-items: center; gap: 6px; flex: 1; justify-content: flex-end; flex-wrap: wrap; }
+    .search-box { position: relative; width: 195px; }
     .search-box input {
-      width: 100%; height: 34px; padding: 6px 10px 6px 30px; border: 1px solid var(--border); border-radius: var(--radius);
-      font-size: 0.78rem; outline: none; background: #F8FAFC; color: var(--text); font-weight: 500;
+      width: 100%; height: 34px; padding: 6px 8px 6px 28px; border: 1px solid var(--border); border-radius: var(--radius);
+      font-size: 0.76rem; outline: none; background: #F8FAFC; color: var(--text); font-weight: 500;
     }
     .search-box input:focus { border-color: var(--primary); background: white; box-shadow: 0 0 0 2px rgba(0,32,91,0.08); }
     .search-icon { position: absolute; left: 9px; top: 50%; transform: translateY(-50%); color: var(--text-muted); width: 13px; height: 13px; pointer-events: none; }
-    .input-left-icon { position: absolute; left: 9px; top: 50%; transform: translateY(-50%); color: var(--primary); width: 14px; height: 14px; pointer-events: none; }
+    .input-left-icon { position: absolute; left: 8px; top: 50%; transform: translateY(-50%); color: var(--primary); width: 13px; height: 13px; pointer-events: none; }
 
     .btn-toggle-fdz {
       background: #FFFBEB; color: #B45309; border: 1px solid #FCD34D;
-      padding: 0 11px; height: 34px; font-size: 0.75rem; font-weight: 600;
-      border-radius: var(--radius); cursor: pointer; display: inline-flex; align-items: center; gap: 5px;
+      padding: 0 9px; height: 34px; font-size: 0.74rem; font-weight: 600;
+      border-radius: var(--radius); cursor: pointer; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap;
     }
-    .btn-toggle-fdz svg { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 2; }
+    .btn-toggle-fdz svg { width: 13px; height: 13px; stroke: currentColor; fill: none; stroke-width: 2; }
     .btn-toggle-fdz:hover { background: #FEF3C7; }
     .btn-toggle-fdz.active { background: #D97706; color: white; border-color: #B45309; }
 
-    .btn-clear-filter { background: #F1F5F9; color: #475569; padding: 0 11px; height: 34px; font-size: 0.75rem; border: 1px solid var(--border); }
+    .btn-clear-filter { background: #F1F5F9; color: #475569; padding: 0 10px; height: 34px; font-size: 0.74rem; border: 1px solid var(--border); white-space: nowrap; }
     .btn-clear-filter:hover { background: #E2E8F0; color: #0F172A; }
 
     .table-container {
@@ -874,7 +924,7 @@
         <svg viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
         Modo Supervisor
       </button>
-      <button class="btn-outline" onclick="intentarAccionConCambios(() => abrirSelectorSegunModo())">
+      <button id="btnCambiarUbicacionTop" class="btn-outline" onclick="intentarAccionConCambios(() => abrirSelectorSegunModo())">
         <svg viewBox="0 0 24 24"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
         Cambiar Agencia
       </button>
@@ -885,40 +935,84 @@
     </div>
   </header>
 
-  <!-- SUB-BARRA ADMIN / SUPERVISOR CON ICONOS SVG -->
+  <!-- SUB-BARRA ADMIN / SUPERVISOR EN 1 SOLA LÍNEA LIMPIA -->
   <div id="adminNavBar" class="admin-nav">
     <div class="nav-tabs">
-      <button id="tabBtnCartera" class="tab-btn active" onclick="cambiarPestanaAdmin('CARTERA')">
+      <button type="button" id="tabBtnCartera" class="tab-btn active" onclick="cambiarPestanaAdmin('CARTERA')">
         <svg viewBox="0 0 24 24"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"></path><rect x="8" y="2" width="8" height="4" rx="1" ry="1"></rect></svg>
-        Gestión y Auditoría de Cartera
+        Cartera Activa
       </button>
-      <button id="tabBtnRadiografia" class="tab-btn" onclick="cambiarPestanaAdmin('RADIOGRAFIA')">
+      <button type="button" id="tabBtnRadiografia" class="tab-btn" onclick="cambiarPestanaAdmin('RADIOGRAFIA')">
         <svg viewBox="0 0 24 24"><line x1="18" y1="20" x2="18" y2="10"></line><line x1="12" y1="20" x2="12" y2="4"></line><line x1="6" y1="20" x2="6" y2="14"></line></svg>
-        Radiografía y Actividad por Agencia
+        Avance por Agencia
       </button>
-      <button id="tabBtnHistoricoBajas" class="tab-btn" onclick="cambiarPestanaAdmin('HISTORICO_BAJAS')">
+      <button type="button" id="tabBtnHistoricoBajas" class="tab-btn" onclick="cambiarPestanaAdmin('HISTORICO_BAJAS')">
         <svg viewBox="0 0 24 24"><path d="M21 8v13H3V8"></path><path d="M1 3h22v5H1z"></path><path d="M10 12h4"></path></svg>
         Histórico de Bajas <span id="badgeConteoBajasTab" class="tab-count-badge" style="display:none;">0</span>
       </button>
     </div>
+
     <div class="admin-tools">
-      <button class="btn-add" onclick="abrirModalNuevoCliente()">
+      <button type="button" class="btn-admin-primary" onclick="abrirModalNuevoCliente()">
         <svg viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
-        Agregar Cliente
+        Nuevo Cliente
       </button>
-      <button class="btn-depurar" id="btnDepurarAdmin" onclick="abrirModalDepurarListas()" title="Depurar clientes con estatus 'Lista', planillas enviadas y confirmados en HubSpot">
-        <svg viewBox="0 0 24 24"><path d="M21 8v13H3V8"></path><path d="M1 3h22v5H1z"></path><path d="M10 12h4"></path></svg>
-        Depurar Casos Listos
+
+      <div class="admin-menu-wrap">
+        <button type="button" class="btn-admin-menu" onclick="toggleMenuAdmin('dropdownExportarAdmin')">
+          <svg viewBox="0 0 24 24" style="stroke:var(--secondary);"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+          Exportar
+          <svg class="chevron-sm" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"></polyline></svg>
+        </button>
+        <div id="dropdownExportarAdmin" class="admin-dropdown-menu">
+          <button type="button" class="admin-dropdown-item" onclick="cerrarMenusFlotantes(); exportarExcel('VISTA')">
+            <svg viewBox="0 0 24 24" style="stroke:var(--secondary);"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+            <span>
+              <span class="item-title">Exportar vista actual (.XLSX)</span>
+              <span class="item-sub">Descarga únicamente los registros filtrados en pantalla</span>
+            </span>
+          </button>
+          <div class="admin-dropdown-sep"></div>
+          <button type="button" class="admin-dropdown-item" onclick="cerrarMenusFlotantes(); exportarExcel('COMPLETA')">
+            <svg viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="9" ry="3"></ellipse><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"></path><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"></path></svg>
+            <span>
+              <span class="item-title">Descargar BD Maestra + Histórico</span>
+              <span class="item-sub">Libro Excel completo con Cartera Activa y Bajas</span>
+            </span>
+          </button>
+        </div>
+      </div>
+
+      <div class="admin-menu-wrap">
+        <button type="button" class="btn-admin-menu" onclick="toggleMenuAdmin('dropdownMantenimientoAdmin')">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+          Mantenimiento
+          <svg class="chevron-sm" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"></polyline></svg>
+        </button>
+        <div id="dropdownMantenimientoAdmin" class="admin-dropdown-menu">
+          <button type="button" class="admin-dropdown-item" onclick="cerrarMenusFlotantes(); intentarAccionConCambios(() => abrirModalPin())">
+            <svg viewBox="0 0 24 24"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path><circle cx="12" cy="10" r="3"></circle></svg>
+            <span>
+              <span class="item-title">Cambiar regiones supervisadas</span>
+              <span class="item-sub">Seleccionar qué regiones mostrar en la consola</span>
+            </span>
+          </button>
+          <div class="admin-dropdown-sep"></div>
+          <button type="button" id="btnDepurarAdmin" class="admin-dropdown-item danger-item" onclick="cerrarMenusFlotantes(); abrirModalDepurarListas()">
+            <svg viewBox="0 0 24 24"><path d="M21 8v13H3V8"></path><path d="M1 3h22v5H1z"></path><path d="M10 12h4"></path></svg>
+            <span>
+              <span class="item-title">Depurar casos listos</span>
+              <span class="item-sub">Archivar en Histórico los casos 'Lista' ya cerrados en HubSpot</span>
+            </span>
+          </button>
+        </div>
+      </div>
+
+      <span class="admin-divider"></span>
+      <button type="button" class="btn-admin-exit" onclick="intentarAccionConCambios(() => salirModoAdmin())" title="Salir del Modo Supervisor y volver a Vista Agencia">
+        <svg viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><polyline points="16 17 21 12 16 7"></polyline><line x1="21" y1="12" x2="9" y2="12"></line></svg>
+        Salir
       </button>
-      <button class="btn-excel" onclick="exportarExcel('VISTA')">
-        <svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
-        Exportar Vista (.XLSX)
-      </button>
-      <button class="btn-excel" style="background-color: var(--primary);" onclick="exportarExcel('COMPLETA')" title="Descarga Cartera Activa e Histórico de Bajas en un solo archivo Excel">
-        <svg viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="9" ry="3"></ellipse><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"></path><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"></path></svg>
-        Descargar BD + Histórico
-      </button>
-      <button class="btn-clear-filter" onclick="intentarAccionConCambios(() => salirModoAdmin())">Salir Modo Admin</button>
     </div>
   </div>
 
@@ -973,9 +1067,9 @@
             <input type="text" id="inputBusqueda" placeholder="Empresa, RIF, contacto o gestor..." oninput="programarFiltroBusqueda()">
           </div>
 
-          <div class="custom-combobox-container" style="width: 195px;">
+          <div class="custom-combobox-container" style="width: 162px;">
             <svg class="input-left-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
-            <input type="text" id="inputFiltroActividad" class="combobox-input with-left-icon" value="Toda la Actividad" autocomplete="off" readonly onclick="abrirDropdown('actividad')" style="cursor: pointer; border-color: #93C5FD; color: var(--primary);">
+            <input type="text" id="inputFiltroActividad" class="combobox-input with-left-icon" value="Toda la Actividad" autocomplete="off" readonly onclick="abrirDropdown('actividad')" style="cursor: pointer; border-color: #93C5FD; color: var(--primary); font-size: 0.75rem;">
             <svg class="combobox-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"></polyline></svg>
             <div id="dropdownActividad" class="combobox-dropdown"></div>
             <input type="hidden" id="valFiltroActividad" value="TODAS">
@@ -986,21 +1080,21 @@
             Fuera de Zona (<span id="conteoFueraZona">0</span>)
           </button>
 
-          <div class="custom-combobox-container" id="containerFiltroAgenciaAdmin" style="display: none; width: 185px;">
-            <input type="text" id="inputFiltroAgenciaAdmin" class="combobox-input" placeholder="Filtrar agencia..." autocomplete="off" onfocus="abrirDropdown('filtroAgencia')" oninput="filtrarDropdown('filtroAgencia')">
+          <div class="custom-combobox-container" id="containerFiltroAgenciaAdmin" style="display: none; width: 160px;">
+            <input type="text" id="inputFiltroAgenciaAdmin" class="combobox-input" placeholder="Filtrar agencia..." autocomplete="off" onfocus="abrirDropdown('filtroAgencia')" oninput="filtrarDropdown('filtroAgencia')" style="font-size: 0.75rem;">
             <svg class="combobox-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"></polyline></svg>
             <div id="dropdownFiltroAgencia" class="combobox-dropdown"></div>
             <input type="hidden" id="valFiltroAgenciaAdmin" value="TODAS">
           </div>
 
-          <div class="custom-combobox-container" style="width: 155px;">
-            <input type="text" id="inputFiltroEstatus" class="combobox-input" value="Todos los Estatus" autocomplete="off" readonly onclick="abrirDropdown('estatus')" style="cursor: pointer;">
+          <div class="custom-combobox-container" style="width: 142px;">
+            <input type="text" id="inputFiltroEstatus" class="combobox-input" value="Todos los Estatus" autocomplete="off" readonly onclick="abrirDropdown('estatus')" style="cursor: pointer; font-size: 0.75rem;">
             <svg class="combobox-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"></polyline></svg>
             <div id="dropdownEstatus" class="combobox-dropdown"></div>
             <input type="hidden" id="valFiltroEstatus" value="TODOS">
           </div>
 
-          <button class="btn-clear-filter" onclick="limpiarFiltrosLocales()">Limpiar</button>
+          <button type="button" class="btn-clear-filter" onclick="limpiarFiltrosLocales()">Limpiar</button>
         </div>
       </div>
 
@@ -1101,18 +1195,18 @@
         <div class="location-info">
           <span class="location-text">
             <svg viewBox="0 0 24 24"><path d="M21 8v13H3V8"></path><path d="M1 3h22v5H1z"></path><path d="M10 12h4"></path></svg>
-            Consulta y Auditoría de Histórico de Bajas
+            Histórico de Bajas
           </span>
           <div class="progress-wrap">
-            <span>Trazabilidad completa de clientes depurados, desistidos y dados de baja</span>
+            <span>Auditoría de archivos</span>
             <span id="contadorVistaBajas" class="filter-count-pill">0 registros</span>
           </div>
         </div>
 
         <div class="search-controls">
-          <div class="search-box" style="width: 260px;">
+          <div class="search-box" style="width: 215px;">
             <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-            <input type="text" id="inputBusquedaBajas" placeholder="Empresa, RIF, agencia, nota o responsable..." oninput="programarFiltroBusquedaBajas()">
+            <input type="text" id="inputBusquedaBajas" placeholder="Empresa, RIF, agencia o gestor..." oninput="programarFiltroBusquedaBajas()">
           </div>
 
           <select id="selectMotivoBaja" class="baja-filter-select" onchange="ejecutarFiltrosBajas(true)">
@@ -1132,13 +1226,9 @@
           <input type="date" id="inputFechaBajaFiltro" class="baja-filter-date" title="Filtrar por fecha exacta de baja" onchange="ejecutarFiltrosBajas(true)">
 
           <button type="button" class="btn-clear-filter" onclick="limpiarFiltrosBajas()">Limpiar</button>
-          <button type="button" class="btn-outline" style="height:34px;" onclick="cargarHistoricoBajasAdmin(true)" title="Recargar Histórico de Bajas desde Google Sheets">
+          <button type="button" class="btn-outline" style="height:34px; padding:0 10px; font-size:0.74rem;" onclick="cargarHistoricoBajasAdmin(true)" title="Recargar Histórico de Bajas desde Google Sheets">
             <svg viewBox="0 0 24 24"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
             Actualizar
-          </button>
-          <button type="button" class="btn-excel" style="height:34px;" onclick="exportarHistoricoBajasVista()">
-            <svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
-            Exportar Bajas (.XLSX)
           </button>
         </div>
       </div>
@@ -1260,7 +1350,9 @@
       "dropdownNcAgencia",
       "dropdownFiltroAgencia",
       "dropdownActividad",
-      "dropdownEstatus"
+      "dropdownEstatus",
+      "dropdownExportarAdmin",
+      "dropdownMantenimientoAdmin"
     ];
 
     let esModoAdmin = false;
@@ -1504,6 +1596,16 @@
       }
     }
 
+    function toggleMenuAdmin(idMenu) {
+      const menu = document.getElementById(idMenu);
+      if (!menu) return;
+      const estabaAbierto = menu.style.display === "block";
+      cerrarMenusFlotantes();
+      if (!estabaAbierto) {
+        menu.style.display = "block";
+      }
+    }
+
     window.onload = function() {
       inicializarDropdownEstatusGlobal();
       const guardado = leerUsuarioGuardado();
@@ -1512,7 +1614,12 @@
       iniciarAplicacionUnificada();
 
       document.addEventListener("click", function(e) {
-        if (!e.target.closest('.custom-combobox-container') && !e.target.closest('.status-picker-container') && !e.target.closest('#globalStatusDropdown')) {
+        if (
+          !e.target.closest('.custom-combobox-container') &&
+          !e.target.closest('.status-picker-container') &&
+          !e.target.closest('#globalStatusDropdown') &&
+          !e.target.closest('.admin-menu-wrap')
+        ) {
           cerrarMenusFlotantes();
         }
       });
@@ -1595,8 +1702,8 @@
               esModoAdmin = true;
               configurarInterfazPorModo();
               regionesAdminSeleccionadas = payloadSesion.regiones || ["TODAS"];
-              const etiqueta = regionesAdminSeleccionadas.includes("TODAS") ? "TODAS LAS REGIONES" : regionesAdminSeleccionadas.join(", ");
-              procesarDatosRecibidos(paquete.clientes, `CONSOLA SUPERVISOR | Regiones: ${etiqueta}`);
+              const etiqueta = regionesAdminSeleccionadas.includes("TODAS") ? "Todas las Regiones" : regionesAdminSeleccionadas.join(", ");
+              procesarDatosRecibidos(paquete.clientes, `Regiones: ${etiqueta}`);
               if (payloadSesion.pestana === "RADIOGRAFIA") {
                 cambiarPestanaAdmin("RADIOGRAFIA");
               } else if (payloadSesion.pestana === "HISTORICO_BAJAS") {
@@ -2044,8 +2151,8 @@
         })
         .withSuccessHandler(function(data) {
           bajasPendienteCarga = true;
-          const etiqueta = regionesAdminSeleccionadas.includes("TODAS") ? "TODAS LAS REGIONES" : regionesAdminSeleccionadas.join(", ");
-          procesarDatosRecibidos(data, `CONSOLA SUPERVISOR | Regiones: ${etiqueta}`);
+          const etiqueta = regionesAdminSeleccionadas.includes("TODAS") ? "Todas las Regiones" : regionesAdminSeleccionadas.join(", ");
+          procesarDatosRecibidos(data, `Regiones: ${etiqueta}`);
           if (conservarPestana && pestanaAdminActual === "RADIOGRAFIA") {
             cambiarPestanaAdmin("RADIOGRAFIA");
           } else if (conservarPestana && pestanaAdminActual === "HISTORICO_BAJAS") {
@@ -2072,6 +2179,7 @@
       const badge = document.getElementById("badgeModo");
       const navAdmin = document.getElementById("adminNavBar");
       const btnLockTop = document.getElementById("btnAccesoAdminTop");
+      const btnCambiarTop = document.getElementById("btnCambiarUbicacionTop");
       const containerFiltroAgAdmin = document.getElementById("containerFiltroAgenciaAdmin");
 
       if (esModoAdmin) {
@@ -2080,6 +2188,7 @@
         badge.textContent = "Modo Supervisor";
         navAdmin.style.display = "flex";
         btnLockTop.style.display = "none";
+        if (btnCambiarTop) btnCambiarTop.style.display = "none";
         containerFiltroAgAdmin.style.display = "inline-block";
       } else {
         header.classList.remove("admin-header");
@@ -2087,6 +2196,7 @@
         badge.textContent = "Vista Agencia";
         navAdmin.style.display = "none";
         btnLockTop.style.display = "inline-flex";
+        if (btnCambiarTop) btnCambiarTop.style.display = "inline-flex";
         containerFiltroAgAdmin.style.display = "none";
       }
     }
@@ -2101,6 +2211,7 @@
     }
 
     function cambiarPestanaAdmin(pestana) {
+      cerrarMenusFlotantes();
       pestanaAdminActual = pestana;
       if (esModoAdmin) {
         guardarSesionNavegador({
@@ -2221,7 +2332,9 @@
       ejecutarFiltrosLocales(true);
       actualizarContadorFueraDeZona();
       refrescarAparienciaBotonGuardar();
-      document.getElementById("filtroActualTexto").textContent = textoUbicacion;
+      const elUbic = document.getElementById("filtroActualTexto");
+      elUbic.textContent = textoUbicacion;
+      elUbic.title = textoUbicacion;
       ocultarToast();
     }
 
