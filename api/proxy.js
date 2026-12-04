@@ -65,13 +65,18 @@ export default async function handler(req, res) {
 
     const payload = JSON.stringify(bodyObj);
 
-    // Petición a Google Apps Script siguiendo redirecciones HTTP 302/307
-    const response = await fetch(SCRIPT_URL, {
+    // Petición a Google Apps Script siguiendo redirecciones HTTP 302/307 con timeout seguro
+    const fetchOpts = {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
       body: payload,
       redirect: 'follow'
-    });
+    };
+    if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
+      fetchOpts.signal = AbortSignal.timeout(55000);
+    }
+
+    const response = await fetch(SCRIPT_URL, fetchOpts);
 
     const responseText = await response.text();
 

@@ -1406,6 +1406,48 @@ function obtenerClientesAdmin(regionesSeleccionadas, pinAdmin) {
   return resultado;
 }
 
+function sanitizarTextoComentarioSheets(val) {
+  if (val === null || val === undefined) return "";
+  const s = String(val);
+  if (!s) return "";
+  if (/^[=+\-@]/.test(s)) {
+    return "'" + s;
+  }
+  return s;
+}
+
+function coincideFilaGuardadoRapido(filaActual, item) {
+  if (!filaActual) return false;
+  const empresa = String(filaActual[0] || "").trim();
+  const region = String(filaActual[6] || "").trim();
+  if (esFilaEncabezadoOVacia(empresa, region)) return false;
+
+  const rifNorm = limpiarRifCruce(item.rif);
+  const rifFila = limpiarRifCruce(filaActual[1]);
+  const empExact = normalizarTextoComparacion(item.empresa);
+  const razonExact = normalizarTextoComparacion(item.razon_social);
+  const empCruce = normalizarNombreEmpresaCruce(item.empresa);
+  const razonCruce = normalizarNombreEmpresaCruce(item.razon_social);
+
+  const fExact = normalizarTextoComparacion(empresa);
+  const fCruce = normalizarNombreEmpresaCruce(empresa);
+  const nombreCoincide = Boolean(
+    (empExact && fExact === empExact) ||
+    (razonExact && fExact === razonExact) ||
+    (empCruce && fCruce === empCruce) ||
+    (razonCruce && fCruce === razonCruce)
+  );
+
+  if (rifNorm && rifFila) {
+    if (rifFila !== rifNorm) return false;
+    return (!empExact && !razonExact) ? true : nombreCoincide;
+  }
+  if (!rifNorm && !rifFila) {
+    return nombreCoincide;
+  }
+  return false;
+}
+
 function guardarCambios(cambios, usuarioAccion) {
   if (!Array.isArray(cambios) || cambios.length === 0) {
     return { exito: true, mensaje: "No se recibieron cambios para procesar." };
@@ -1422,64 +1464,123 @@ function guardarCambios(cambios, usuarioAccion) {
   try {
     const sheet = obtenerHojaBD();
     asegurarColumnas(sheet);
-    const datos = sheet.getDataRange().getValues();
-    const indiceFilas = construirIndiceFilasActivas(datos);
-    const filasUsadasSave = new Set();
     const marcaTiempoGestion = obtenerMarcaTemporalActual();
 
     let guardados = 0;
     let marcadosHubspot = 0;
     const noEncontrados = [];
 
-    cambios.forEach(item => {
-      const filaReal = resolverFilaSegura(
-        datos,
-        item.numFila,
-        item.rif,
-        item.empresa,
-        item.razon_social,
-        indiceFilas,
-        filasUsadasSave
-      );
-      if (filaReal <= 1 || filaReal > datos.length) {
-        noEncontrados.push(item.empresa || item.rif || ("Fila " + item.numFila));
-        return;
-      }
-      filasUsadasSave.add(filaReal);
-
-      const filaActual = datos[filaReal - 1];
+    const construirBloqueRow = (filaActual, item) => {
       const nuevaAgencia = item.agencia !== undefined ? item.agencia : String(filaActual[5] || "");
       const nuevaRegion = item.region !== undefined ? item.region : String(filaActual[6] || "");
       const nuevoEstatus = item.estatus !== undefined ? item.estatus : String(filaActual[7] || "");
       const nuevaFechaEnvio = item.fechaEnvio !== undefined ? item.fechaEnvio : filaActual[8];
-      const nuevosComentarios = item.comentarios !== undefined ? item.comentarios : String(filaActual[9] || "");
+      const nuevosComentariosRaw = item.comentarios !== undefined ? item.comentarios : String(filaActual[9] || "");
+      const nuevosComentarios = sanitizarTextoComentarioSheets(nuevosComentariosRaw);
       const nuevoFueraZona = item.fueraDeZona !== undefined ? item.fueraDeZona : String(filaActual[12] || "");
 
-      // Solo marcamos POR ACTUALIZAR en HubSpot si el cliente tiene un estatus de gestión válido
       const tieneEstatusValido = esEstatusGestionadoValido(nuevoEstatus);
       const estadoHubspotActual = String(filaActual[10] || "").trim();
       const nuevoEstadoHubspot = tieneEstatusValido ? "POR ACTUALIZAR" : estadoHubspotActual;
-      if (tieneEstatusValido) marcadosHubspot++;
-
       const fechaActualizacionBot = filaActual[11] || "";
 
-      // Escritura optimizada de 10 columnas contiguas (Col 6 a Col 15) en 1 sola llamada por fila
-      const bloqueCols6a15 = [[
-        nuevaAgencia,
-        nuevaRegion,
-        nuevoEstatus,
-        nuevaFechaEnvio,
-        nuevosComentarios,
-        nuevoEstadoHubspot,
-        fechaActualizacionBot,
-        nuevoFueraZona,
-        marcaTiempoGestion,
-        gestorLimpio
-      ]];
+      return {
+        tieneEstatusValido: tieneEstatusValido,
+        valores: [[
+          nuevaAgencia,
+          nuevaRegion,
+          nuevoEstatus,
+          nuevaFechaEnvio,
+          nuevosComentarios,
+          nuevoEstadoHubspot,
+          fechaActualizacionBot,
+          nuevoFueraZona,
+          marcaTiempoGestion,
+          gestorLimpio
+        ]]
+      };
+    };
 
-      sheet.getRange(filaReal, 6, 1, 10).setValues(bloqueCols6a15);
-      guardados++;
-    });
+    // Ruta rápida O(1) para lotes pequeños (típico de Modo Agencia): evita leer las 5,100+ filas completas
+    let resolucionRapidaExitosa = false;
+    const ultimaFilaHoja = sheet.getLastRow();
+    const filasRapidasLeidas = [];
+
+    if (cambios.length <= 8 && ultimaFilaHoja > 1) {
+      let todosCoinciden = true;
+      const filasVistas = new Set();
+
+      for (let k = 0; k < cambios.length; k++) {
+        const item = cambios[k];
+        const numFila = Number(item && item.numFila);
+        if (!item || numFila <= 1 || numFila > ultimaFilaHoja || filasVistas.has(numFila)) {
+          todosCoinciden = false;
+          break;
+        }
+        const filaActual = sheet.getRange(numFila, 1, 1, 15).getValues()[0];
+        if (!coincideFilaGuardadoRapido(filaActual, item)) {
+          todosCoinciden = false;
+          break;
+        }
+        filasVistas.add(numFila);
+        filasRapidasLeidas.push({ numFila: numFila, filaActual: filaActual, item: item });
+      }
+
+      if (todosCoinciden && filasRapidasLeidas.length === cambios.length) {
+        for (let k = 0; k < filasRapidasLeidas.length; k++) {
+          const reg = filasRapidasLeidas[k];
+          const resBloque = construirBloqueRow(reg.filaActual, reg.item);
+          if (resBloque.tieneEstatusValido) marcadosHubspot++;
+          sheet.getRange(reg.numFila, 6, 1, 10).setValues(resBloque.valores);
+          guardados++;
+        }
+        resolucionRapidaExitosa = true;
+      }
+    }
+
+    // Respaldo completo con reubicación automática si hubo desfase de filas o lote > 8
+    if (!resolucionRapidaExitosa) {
+      const datos = sheet.getDataRange().getValues();
+      let indiceFilas = null;
+      const filasUsadasSave = new Set();
+
+      cambios.forEach(item => {
+        if (!item) return;
+
+        // Intentar verificación directa en datos[item.numFila - 1] antes de construir todo el índice
+        let filaReal = -1;
+        const numSug = Number(item.numFila);
+        if (numSug > 1 && numSug <= datos.length && !filasUsadasSave.has(numSug)) {
+          if (coincideFilaGuardadoRapido(datos[numSug - 1], item)) {
+            filaReal = numSug;
+          }
+        }
+
+        if (filaReal === -1) {
+          if (!indiceFilas) indiceFilas = construirIndiceFilasActivas(datos);
+          filaReal = resolverFilaSegura(
+            datos,
+            item.numFila,
+            item.rif,
+            item.empresa,
+            item.razon_social,
+            indiceFilas,
+            filasUsadasSave
+          );
+        }
+
+        if (filaReal <= 1 || filaReal > datos.length) {
+          noEncontrados.push(item.empresa || item.rif || ("Fila " + item.numFila));
+          return;
+        }
+        filasUsadasSave.add(filaReal);
+
+        const resBloque = construirBloqueRow(datos[filaReal - 1], item);
+        if (resBloque.tieneEstatusValido) marcadosHubspot++;
+        sheet.getRange(filaReal, 6, 1, 10).setValues(resBloque.valores);
+        guardados++;
+      });
+    }
 
     SpreadsheetApp.flush();
 

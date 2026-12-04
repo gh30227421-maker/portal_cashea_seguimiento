@@ -1269,11 +1269,117 @@
   <div id="toast"></div>
 
   <script>
-    // Conector automático Vercel / Google Apps Script
+    // Conector automático Vercel / Google Apps Script (con reintento ante micro-cortes de proxy/red)
     if (typeof google === "undefined" || !google.script) {
       window.google = {
         script: {
           run: (function() {
+            const FUNCIONES_REINTENTABLES = new Set([
+              "guardarCambios",
+              "obtenerPaqueteInicial",
+              "obtenerClientes",
+              "obtenerClientesAdmin",
+              "obtenerHistoricoBajasAdmin",
+              "verificarPinAdmin",
+              "obtenerDatosExportacionCompleta",
+              "sanearBaseBajasYRezagados"
+            ]);
+
+            function esperarMs(ms) {
+              return new Promise(resolve => setTimeout(resolve, ms));
+            }
+
+            async function ejecutarProxyConReintentos(funcion, args) {
+              if (window.location && window.location.protocol === "file:") {
+                throw new Error("Está abriendo el portal como un archivo local. Ingrese desde el enlace web oficial publicado para poder conectar y guardar.");
+              }
+              if (typeof navigator !== "undefined" && navigator.onLine === false) {
+                throw new Error("Su equipo no tiene conexión a internet en este momento. Sus cambios siguen en pantalla; verifique la red y presione Guardar nuevamente.");
+              }
+
+              const esReintentable = FUNCIONES_REINTENTABLES.has(funcion);
+              const maxIntentos = esReintentable ? 3 : 1;
+              const delaysMs = [700, 1600];
+              const bodyPayload = JSON.stringify({
+                accion: "webapp_rpc",
+                funcion: funcion,
+                argumentos: args
+              });
+
+              let ultimoError = null;
+
+              for (let intento = 1; intento <= maxIntentos; intento++) {
+                const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+                const timeoutId = controller ? setTimeout(() => controller.abort(), 45000) : null;
+
+                try {
+                  if (intento > 1 && typeof mostrarToast === "function") {
+                    mostrarToast(`Reconectando con el servidor (intento ${intento}/${maxIntentos})...`, "clock");
+                  }
+
+                  const fetchOpts = {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: bodyPayload,
+                    cache: "no-store",
+                    credentials: "same-origin"
+                  };
+                  if (controller) fetchOpts.signal = controller.signal;
+
+                  const r = await fetch("/api/proxy", fetchOpts);
+                  if (timeoutId) clearTimeout(timeoutId);
+
+                  const text = await r.text();
+                  let res;
+                  try {
+                    res = JSON.parse(text);
+                  } catch (e) {
+                    const errHttp = new Error("Respuesta inválida del servidor (" + r.status + "): " + (text.substring(0, 100) || r.statusText));
+                    errHttp._reintentable = (r.status === 502 || r.status === 503 || r.status === 504);
+                    throw errHttp;
+                  }
+
+                  if (!r.ok || res.status !== "success") {
+                    const errSrv = new Error(res.mensaje || "Error en el servidor (" + r.status + ")");
+                    errSrv._reintentable = (r.status === 502 || r.status === 503 || r.status === 504);
+                    throw errSrv;
+                  }
+
+                  return res.data;
+                } catch (err) {
+                  if (timeoutId) clearTimeout(timeoutId);
+                  ultimoError = err;
+
+                  const msg = String((err && err.message) || "");
+                  const esErrorRed =
+                    (err && err.name === "AbortError") ||
+                    (err && err.name === "TypeError") ||
+                    /failed to fetch|networkerror|load failed|network request failed/i.test(msg);
+                  const puedeReintentar = esReintentable && intento < maxIntentos && (esErrorRed || (err && err._reintentable));
+
+                  if (puedeReintentar) {
+                    if (typeof navigator !== "undefined" && navigator.onLine === false) break;
+                    await esperarMs(delaysMs[intento - 1] || 1000);
+                    continue;
+                  }
+
+                  if (esErrorRed) {
+                    if (typeof navigator !== "undefined" && navigator.onLine === false) {
+                      throw new Error("Se perdió la conexión a internet. Sus cambios siguen en pantalla; verifique su red y vuelva a intentar.");
+                    }
+                    if (err && err.name === "AbortError") {
+                      throw new Error("El servidor tardó demasiado en responder (tiempo de espera agotado). Sus cambios siguen en pantalla; intente guardar nuevamente en unos segundos.");
+                    }
+                    throw new Error("No se pudo conectar con el servidor al enviar los datos (Failed to fetch). Posible micro-corte de red, bloqueo temporal del proxy/firewall del banco o sesión web expirada. Sus cambios siguen marcados en amarillo: verifique su conexión o recargue la página si acaba de reconectarse.");
+                  }
+
+                  throw err;
+                }
+              }
+
+              throw ultimoError || new Error("Error de comunicación con el servidor.");
+            }
+
             function crearRunner(successHandler, failureHandler) {
               return new Proxy({}, {
                 get: function(_, prop) {
@@ -1284,34 +1390,13 @@
                     return function(fn) { return crearRunner(successHandler, fn); };
                   }
                   return function(...args) {
-                    fetch("/api/proxy", {
-                      method: "POST",
-                      headers: { "Content-Type": "application/json" },
-                      body: JSON.stringify({
-                        accion: "webapp_rpc",
-                        funcion: prop,
-                        argumentos: args
+                    ejecutarProxyConReintentos(prop, args)
+                      .then(data => {
+                        if (successHandler) successHandler(data);
                       })
-                    })
-                    .then(async r => {
-                      const text = await r.text();
-                      let res;
-                      try {
-                        res = JSON.parse(text);
-                      } catch (e) {
-                        throw new Error("Respuesta inválida del servidor (" + r.status + "): " + (text.substring(0, 100) || r.statusText));
-                      }
-                      if (!r.ok || res.status !== "success") {
-                        throw new Error(res.mensaje || "Error en el servidor (" + r.status + ")");
-                      }
-                      return res;
-                    })
-                    .then(res => {
-                      if (successHandler) successHandler(res.data);
-                    })
-                    .catch(err => {
-                      if (failureHandler) failureHandler(err);
-                    });
+                      .catch(err => {
+                        if (failureHandler) failureHandler(err);
+                      });
                   };
                 }
               });
