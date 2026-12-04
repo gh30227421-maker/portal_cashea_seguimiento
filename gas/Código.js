@@ -995,13 +995,32 @@ function apiReportarResultados(resultados) {
 
       // 2. Sincronización Bidireccional (HubSpot -> Google Sheets) cuando HubSpot está más avanzado
       if (Boolean(item.actualizar_en_sheets)) {
-        const estatusSync = mapearEstatusHubspotAPortal(item.estatus_hubspot_real || item.estatus_final);
+        // 2.1 Estatus: actualizar solo si estatus_hubspot_real trae texto no vacío (si viene "", conservar actual)
+        const rawEstatusSync = (item.estatus_hubspot_real !== undefined)
+          ? String(item.estatus_hubspot_real || "").trim()
+          : String(item.estatus_final || "").trim();
+        const estatusSync = rawEstatusSync ? mapearEstatusHubspotAPortal(rawEstatusSync) : "";
         if (estatusSync) {
           sheet.getRange(filaReal, 8).setValue(estatusSync);
           datos[filaReal - 1][7] = estatusSync;
         }
 
-        // Rellenar Fecha Envío Planillas (Col 9) solo si está vacía y HubSpot envía una fecha válida
+        // 2.2 Agencia y Región desde HubSpot (Col 6 y Col 7) cuando actualizar_agencia_en_sheets === true
+        if (Boolean(item.actualizar_agencia_en_sheets)) {
+          const agenciaHubspot = String(item.agencia_hubspot || "").trim();
+          if (agenciaHubspot) {
+            sheet.getRange(filaReal, 6).setValue(agenciaHubspot);
+            datos[filaReal - 1][5] = agenciaHubspot;
+
+            const regionHubspot = String(item.region_hubspot || "").trim();
+            if (regionHubspot) {
+              sheet.getRange(filaReal, 7).setValue(regionHubspot);
+              datos[filaReal - 1][6] = regionHubspot;
+            }
+          }
+        }
+
+        // 2.3 Rellenar Fecha Envío Planillas (Col 9) solo si está vacía y HubSpot envía una fecha válida
         const valorFechaActual = datos[filaReal - 1][8];
         const textoFechaActual = formatearFechaRapidaInput(valorFechaActual, tz) || String(valorFechaActual || "").trim();
         const celdaFechaVacia = (!textoFechaActual || textoFechaActual === "--");
@@ -1012,11 +1031,12 @@ function apiReportarResultados(resultados) {
           datos[filaReal - 1][8] = fechaHubspotNormalizada;
         }
 
-        // Rellenar Comentarios (Col 10) solo si está vacía (nunca sobrescribe notas previas de agencia)
+        // 2.4 Notas Banco / Comentarios (Col 10): escribir si está vacía o si forzar_nota_hubspot === true
         const notaHubspot = String(item.nota_hubspot || "").trim();
         const comentarioActual = String(datos[filaReal - 1][9] || "").trim();
-        if (notaHubspot && (comentarioActual === "" || comentarioActual === "--")) {
-          sheet.getRange(filaReal, 10).setValue(notaHubspot);
+        const comentarioVacio = (comentarioActual === "" || comentarioActual === "--");
+        if (notaHubspot && (comentarioVacio || Boolean(item.forzar_nota_hubspot))) {
+          sheet.getRange(filaReal, 10).setValue(sanitizarTextoComentarioSheets(notaHubspot));
           datos[filaReal - 1][9] = notaHubspot;
         }
 
